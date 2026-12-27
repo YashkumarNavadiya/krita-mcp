@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 import zipfile
@@ -5,6 +6,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from krita_mcp.server import (
+    TOOLS,
     handle_rpc_request,
     krita_create_kra,
     krita_export,
@@ -12,16 +14,43 @@ from krita_mcp.server import (
 
 
 class TestKritaMCP(unittest.TestCase):
-    def test_initialize_and_tools_list(self):
+    def test_initialize_and_18_tools_listed(self):
         init_res = handle_rpc_request({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
-        self.assertEqual(init_res["result"]["serverInfo"]["name"], "bingo-krita-mcp")
+        self.assertEqual(init_res["result"]["serverInfo"]["name"], "krita-mcp")
 
         tools_res = handle_rpc_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         names = [t["name"] for t in tools_res["result"]["tools"]]
-        self.assertIn("krita_status", names)
-        self.assertIn("krita_create_kra", names)
-        self.assertIn("krita_export", names)
-        self.assertIn("krita_live_command", names)
+        self.assertEqual(len(TOOLS), 18)
+        for expected in (
+            "krita_status",
+            "krita_create_kra",
+            "krita_export",
+            "krita_list_documents",
+            "krita_new_document",
+            "krita_list_layers",
+            "krita_add_layer",
+            "krita_add_svg_layer",
+            "krita_list_brushes",
+            "krita_set_brush",
+            "krita_draw_stroke",
+            "krita_draw_shape",
+            "krita_apply_filter",
+            "krita_export_animation",
+        ):
+            self.assertIn(expected, names)
+
+    def test_live_tool_call_dispatches_cleanly(self):
+        with patch("krita_mcp.server.requests.post") as mock_post:
+            mock_post.return_value.json.return_value = {"status": "added", "name": "Ink"}
+            res = handle_rpc_request({
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {"name": "krita_add_layer", "arguments": {"name": "Ink", "layer_type": "paintlayer"}},
+            })
+            payload = json.loads(res["result"]["content"][0]["text"])
+            self.assertEqual(payload["status"], "success")
+            self.assertEqual(payload["response"]["name"], "Ink")
 
     def test_create_kra_fallback_zip(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
