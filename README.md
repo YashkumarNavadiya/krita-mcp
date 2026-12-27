@@ -1,6 +1,6 @@
 # krita-mcp
 
-An open-source **Model Context Protocol (MCP)** server and **Krita Python plugin** exposing **18 tools** for controlling [Krita](https://krita.org/) from AI assistants (Claude Desktop, Cursor, Antigravity, or custom agents).
+An open-source **Model Context Protocol (MCP)** server and **Krita Python plugin** exposing **32 tools** for controlling [Krita](https://krita.org/) from AI assistants (Claude Desktop, Cursor, Antigravity, or custom agents).
 
 ## Features
 - **Zero-GUI Headless Mode:** Create native `.kra` documents (`krita_create_kra`) and export `.kra` artwork to PNG/JPG/WEBP/PDF (`krita_export`) using Krita CLI (`QT_QPA_PLATFORM=offscreen`).
@@ -41,28 +41,16 @@ cp -r plugin/bingo_krita_bridge* ~/.local/share/krita/pykrita/
 ```
 Then open Krita → **Settings → Configure Krita → Python Plugin Manager**, enable **BingoOS Krita MCP Bridge**, and restart Krita.
 
-## Available Tools (18)
+## Available Tools (32)
 
 ### System & Documents
-- `krita_status` — Check Krita CLI version and live GUI bridge status.
-- `krita_create_kra` — Create a `.kra` project archive headlessly.
-- `krita_export` — Export `.kra` to PNG/JPG/WEBP/PDF headlessly.
-- `krita_list_documents` — List open documents in Krita GUI.
-- `krita_new_document` — Create a new canvas in Krita GUI.
-- `krita_open_document` — Open an existing `.kra`, `.png`, or `.svg` file in Krita GUI.
-- `krita_save_document` — Save the active document (or Save As).
-- `krita_export_active` — Export the active GUI document to an image file.
+- `krita_status`, `krita_create_kra`, `krita_export`, `krita_list_documents`, `krita_new_document`, `krita_open_document`, `krita_save_document`, `krita_export_active`
 
-### Layers & Vector Art
-- `krita_list_layers` — Inspect the full layer tree (visibility, opacity, lock state).
-- `krita_add_layer` — Add a `paintlayer`, `vectorlayer`, or `grouplayer`.
-- `krita_set_layer_properties` — Toggle visibility, opacity (`0–255`), or lock state.
-- `krita_add_svg_layer` — Import SVG vector markup directly as a Krita vector layer.
+### Layers, Masks, Blending & Vector Art
+- `krita_list_layers`, `krita_add_layer`, `krita_delete_layer`, `krita_set_layer_properties`, `krita_set_blending_mode`, `krita_add_mask`, `krita_merge_down`, `krita_flatten_image`, `krita_add_svg_layer`
 
-### Brushes, Drawing, Filters & Animation
-- `krita_list_brushes` — Search Krita brush presets (`paintoppresets`).
-- `krita_set_brush` — Set active brush preset, size, and `#RRGGBB` foreground color.
-- `krita_draw_stroke` — Paint a polyline stroke onto a paint layer.
-- `krita_draw_shape` — Draw a `rect`, `ellipse`, or `line` onto a paint layer.
-- `krita_apply_filter` — Apply Krita filters (`gaussian blur`, `sharpen`, `invert`, etc.).
-- `krita_export_animation` — Export animation frames from an animated Krita document.
+### Selections & Transforms
+- `krita_select_region`, `krita_resize_canvas`, `krita_crop`, `krita_transform_layer`
+
+### Brushes, Drawing, Resources, Actions, Filters & Animation
+- `krita_list_brushes`, `krita_list_resources`, `krita_list_filters`, `krita_list_actions`, `krita_trigger_action`, `krita_set_brush`, `krita_draw_stroke`, `krita_draw_shape`, `krita_apply_filter`, `krita_set_animation_settings`, `krita_export_animation`

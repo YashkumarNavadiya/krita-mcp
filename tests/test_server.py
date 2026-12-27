@@ -20,7 +20,7 @@ class TestKritaMCP(unittest.TestCase):
 
         tools_res = handle_rpc_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         names = [t["name"] for t in tools_res["result"]["tools"]]
-        self.assertEqual(len(TOOLS), 18)
+        self.assertEqual(len(TOOLS), 32)
         for expected in (
             "krita_status",
             "krita_create_kra",
@@ -29,12 +29,26 @@ class TestKritaMCP(unittest.TestCase):
             "krita_new_document",
             "krita_list_layers",
             "krita_add_layer",
+            "krita_delete_layer",
+            "krita_set_blending_mode",
+            "krita_add_mask",
+            "krita_merge_down",
+            "krita_flatten_image",
             "krita_add_svg_layer",
             "krita_list_brushes",
+            "krita_list_resources",
+            "krita_list_filters",
+            "krita_list_actions",
+            "krita_trigger_action",
             "krita_set_brush",
             "krita_draw_stroke",
             "krita_draw_shape",
+            "krita_select_region",
+            "krita_resize_canvas",
+            "krita_crop",
+            "krita_transform_layer",
             "krita_apply_filter",
+            "krita_set_animation_settings",
             "krita_export_animation",
         ):
             self.assertIn(expected, names)

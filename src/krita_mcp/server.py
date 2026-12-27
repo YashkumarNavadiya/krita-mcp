@@ -8,7 +8,7 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 from xml.sax.saxutils import escape as _xml_escape
 
 import requests
@@ -72,12 +72,31 @@ TOOLS: list[dict[str, Any]] = [
         "layer_type": {"type": "string", "enum": ["paintlayer", "vectorlayer", "grouplayer"], "default": "paintlayer"},
         "opacity": {"type": "integer", "default": 255},
     }),
+    _tool("krita_delete_layer", "Delete a named layer from the active Krita document", {
+        "name": {"type": "string"},
+    }, ["name"]),
     _tool("krita_set_layer_properties", "Update visibility, opacity (0-255), or lock state of a named layer", {
         "name": {"type": "string"},
         "visible": {"type": "boolean"},
         "opacity": {"type": "integer"},
         "locked": {"type": "boolean"},
     }, ["name"]),
+    _tool("krita_set_blending_mode", "Set blending mode (normal, multiply, screen, overlay, addition, etc.) on a layer", {
+        "name": {"type": "string"},
+        "blending_mode": {"type": "string"},
+    }, ["name", "blending_mode"]),
+    _tool("krita_add_mask", "Add a transparency mask or filter mask to a layer", {
+        "layer_name": {"type": "string", "default": ""},
+        "mask_name": {"type": "string", "default": "Mask"},
+        "mask_type": {"type": "string", "enum": ["transparencymask", "filtermask"], "default": "transparencymask"},
+        "filter_name": {"type": "string", "default": ""},
+    }),
+    _tool("krita_merge_down", "Merge the named or active layer down into the layer below it", {
+        "name": {"type": "string", "default": ""},
+    }),
+    _tool("krita_flatten_image", "Flatten all layers in the active Krita document", {
+        "bridge_url": {"type": "string", "default": DEFAULT_BRIDGE_URL},
+    }),
     _tool("krita_add_svg_layer", "Import SVG markup as a new vector layer in the active Krita document", {
         "name": {"type": "string", "default": "SVG Layer"},
         "svg_content": {"type": "string"},
@@ -86,6 +105,22 @@ TOOLS: list[dict[str, Any]] = [
         "query": {"type": "string", "default": ""},
         "limit": {"type": "integer", "default": 30},
     }),
+    _tool("krita_list_resources", "Search Krita gradients, palettes, patterns, workspaces, or presets", {
+        "resource_type": {"type": "string", "enum": ["gradient", "palette", "pattern", "workspace", "preset"], "default": "gradient"},
+        "query": {"type": "string", "default": ""},
+        "limit": {"type": "integer", "default": 30},
+    }),
+    _tool("krita_list_filters", "List available Krita image filters", {
+        "query": {"type": "string", "default": ""},
+        "limit": {"type": "integer", "default": 50},
+    }),
+    _tool("krita_list_actions", "Search all built-in Krita GUI menu/shortcut actions", {
+        "query": {"type": "string", "default": ""},
+        "limit": {"type": "integer", "default": 50},
+    }),
+    _tool("krita_trigger_action", "Trigger any built-in Krita action by name (e.g. edit_undo, mirror_canvas)", {
+        "action_name": {"type": "string"},
+    }, ["action_name"]),
     _tool("krita_set_brush", "Select active Krita brush preset, brush size, and foreground color (#RRGGBB)", {
         "preset_name": {"type": "string", "default": ""},
         "brush_size": {"type": "number"},
@@ -108,10 +143,44 @@ TOOLS: list[dict[str, Any]] = [
         "stroke_width": {"type": "number", "default": 4.0},
         "layer_name": {"type": "string", "default": ""},
     }, ["x", "y", "width", "height"]),
+    _tool("krita_select_region", "Create, invert, or clear a selection on the active document", {
+        "mode": {"type": "string", "enum": ["rect", "ellipse", "clear", "invert"], "default": "rect"},
+        "x": {"type": "integer", "default": 0},
+        "y": {"type": "integer", "default": 0},
+        "width": {"type": "integer", "default": 100},
+        "height": {"type": "integer", "default": 100},
+    }),
+    _tool("krita_resize_canvas", "Resize the active document canvas dimensions", {
+        "width": {"type": "integer"},
+        "height": {"type": "integer"},
+        "x_offset": {"type": "integer", "default": 0},
+        "y_offset": {"type": "integer", "default": 0},
+    }, ["width", "height"]),
+    _tool("krita_crop", "Crop the active document to a bounding box", {
+        "x": {"type": "integer"},
+        "y": {"type": "integer"},
+        "width": {"type": "integer"},
+        "height": {"type": "integer"},
+    }, ["x", "y", "width", "height"]),
+    _tool("krita_transform_layer", "Move, scale, or rotate a named or active layer", {
+        "name": {"type": "string", "default": ""},
+        "dx": {"type": "integer", "default": 0},
+        "dy": {"type": "integer", "default": 0},
+        "scale_x": {"type": "number", "default": 1.0},
+        "scale_y": {"type": "number", "default": 1.0},
+        "rotate_deg": {"type": "number", "default": 0.0},
+    }),
     _tool("krita_apply_filter", "Apply a Krita filter (e.g. gaussian blur, sharpen, invert) to the active layer", {
         "filter_name": {"type": "string"},
         "config": {"type": "object", "default": {}},
     }, ["filter_name"]),
+    _tool("krita_set_animation_settings", "Configure FPS, clip range, current frame, or enable animation on active layer", {
+        "fps": {"type": "integer"},
+        "start_frame": {"type": "integer"},
+        "end_frame": {"type": "integer"},
+        "current_frame": {"type": "integer"},
+        "add_keyframe": {"type": "boolean", "default": False},
+    }),
     _tool("krita_export_animation", "Export animation frames from the active animated Krita document", {
         "out_dir": {"type": "string"},
         "start_frame": {"type": "integer", "default": 0},
@@ -248,13 +317,27 @@ _LIVE_ACTIONS = {
     "krita_export_active": "export_active",
     "krita_list_layers": "list_layers",
     "krita_add_layer": "add_layer",
+    "krita_delete_layer": "delete_layer",
     "krita_set_layer_properties": "set_layer_properties",
+    "krita_set_blending_mode": "set_blending_mode",
+    "krita_add_mask": "add_mask",
+    "krita_merge_down": "merge_down",
+    "krita_flatten_image": "flatten_image",
     "krita_add_svg_layer": "add_svg_layer",
     "krita_list_brushes": "list_brushes",
+    "krita_list_resources": "list_resources",
+    "krita_list_filters": "list_filters",
+    "krita_list_actions": "list_actions",
+    "krita_trigger_action": "trigger_action",
     "krita_set_brush": "set_brush",
     "krita_draw_stroke": "draw_stroke",
     "krita_draw_shape": "draw_shape",
+    "krita_select_region": "select_region",
+    "krita_resize_canvas": "resize_canvas",
+    "krita_crop": "crop",
+    "krita_transform_layer": "transform_layer",
     "krita_apply_filter": "apply_filter",
+    "krita_set_animation_settings": "set_animation_settings",
     "krita_export_animation": "export_animation",
 }
 
@@ -289,7 +372,7 @@ def handle_rpc_request(req: dict[str, Any]) -> Optional[dict[str, Any]]:
             "result": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "krita-mcp", "version": "0.2.0"},
+                "serverInfo": {"name": "krita-mcp", "version": "0.3.0"},
             },
         }
     if method == "notifications/initialized":

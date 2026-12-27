@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import math
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
-from krita import Extension, Krita
+from krita import Extension, Krita, Selection
 from PyQt6.QtCore import QByteArray, QPointF
 from PyQt6.QtGui import QColor, QImage, QPainter, QPen
 
@@ -35,6 +36,7 @@ def _serialize_nodes(node: Any) -> list[dict[str, Any]]:
                 "visible": bool(child.visible()),
                 "opacity": int(child.opacity()),
                 "locked": bool(child.locked()),
+                "blending_mode": str(child.blendingMode()),
                 "children": _serialize_nodes(child),
             }
         )
@@ -90,7 +92,7 @@ class _BridgeHandler(BaseHTTPRequestHandler):
             if action == "new_document":
                 w = int(params.get("width", 1280))
                 h = int(params.get("height", 720))
-                name = str(params.get("name", "BingoOS Canvas"))
+                name = str(params.get("name", "Krita Canvas"))
                 res = float(params.get("resolution", 120.0))
                 new_doc = app.createDocument(w, h, name, "RGBA", "U8", "", res)
                 if app.activeWindow():
@@ -146,6 +148,20 @@ class _BridgeHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"status": "added", "name": name, "layer_type": ltype, "opacity": opacity})
                 return
 
+            if action == "delete_layer":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                name = str(params.get("name") or "")
+                node = _find_node(doc.rootNode(), name)
+                if node is None:
+                    self._send_json(404, {"error": f"Layer not found: {name}"})
+                    return
+                ok = node.remove()
+                doc.refreshProjection()
+                self._send_json(200, {"status": "deleted" if ok else "failed", "name": name})
+                return
+
             if action == "set_layer_properties":
                 if doc is None:
                     self._send_json(400, {"error": "No active document"})
@@ -163,6 +179,65 @@ class _BridgeHandler(BaseHTTPRequestHandler):
                     node.setLocked(bool(params["locked"]))
                 doc.refreshProjection()
                 self._send_json(200, {"status": "updated", "name": name})
+                return
+
+            if action == "set_blending_mode":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                name = str(params.get("name") or "")
+                mode = str(params.get("blending_mode") or "normal")
+                node = _find_node(doc.rootNode(), name)
+                if node is None:
+                    self._send_json(404, {"error": f"Layer not found: {name}"})
+                    return
+                node.setBlendingMode(mode)
+                doc.refreshProjection()
+                self._send_json(200, {"status": "updated", "name": name, "blending_mode": mode})
+                return
+
+            if action == "add_mask":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                layer_name = str(params.get("layer_name") or "")
+                mask_name = str(params.get("mask_name", "Mask"))
+                mask_type = str(params.get("mask_type", "transparencymask"))
+                parent = _find_node(doc.rootNode(), layer_name) if layer_name else doc.activeNode()
+                if parent is None:
+                    self._send_json(404, {"error": "Target layer not found"})
+                    return
+                if mask_type == "filtermask" and params.get("filter_name"):
+                    flt = app.filter(str(params["filter_name"]))
+                    mask = doc.createFilterMask(mask_name, flt, parent)
+                else:
+                    mask = doc.createTransparencyMask(mask_name)
+                parent.addChildNode(mask, None)
+                doc.refreshProjection()
+                self._send_json(200, {"status": "added", "mask_name": mask_name, "mask_type": mask_type})
+                return
+
+            if action == "merge_down":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                name = str(params.get("name") or "")
+                node = _find_node(doc.rootNode(), name) if name else doc.activeNode()
+                if node is None:
+                    self._send_json(404, {"error": "Layer not found"})
+                    return
+                merged = node.mergeDown()
+                doc.refreshProjection()
+                self._send_json(200, {"status": "merged", "result_layer": merged.name() if merged else ""})
+                return
+
+            if action == "flatten_image":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                doc.flatten()
+                doc.refreshProjection()
+                self._send_json(200, {"status": "flattened"})
                 return
 
             if action == "add_svg_layer":
@@ -184,6 +259,39 @@ class _BridgeHandler(BaseHTTPRequestHandler):
                 presets = app.resources("preset")
                 names = sorted(k for k in presets.keys() if not query or query in k.lower())[:limit]
                 self._send_json(200, {"status": "ok", "brushes": names})
+                return
+
+            if action == "list_resources":
+                rtype = str(params.get("resource_type", "gradient"))
+                query = str(params.get("query") or "").lower()
+                limit = int(params.get("limit", 30))
+                res = app.resources(rtype)
+                names = sorted(k for k in res.keys() if not query or query in k.lower())[:limit]
+                self._send_json(200, {"status": "ok", "resource_type": rtype, "items": names})
+                return
+
+            if action == "list_filters":
+                query = str(params.get("query") or "").lower()
+                limit = int(params.get("limit", 50))
+                names = sorted(f for f in app.filters() if not query or query in f.lower())[:limit]
+                self._send_json(200, {"status": "ok", "filters": names})
+                return
+
+            if action == "list_actions":
+                query = str(params.get("query") or "").lower()
+                limit = int(params.get("limit", 50))
+                names = sorted(a.objectName() for a in app.actions() if a.objectName() and (not query or query in a.objectName().lower()))[:limit]
+                self._send_json(200, {"status": "ok", "actions": names})
+                return
+
+            if action == "trigger_action":
+                act_name = str(params.get("action_name") or "")
+                act = app.action(act_name)
+                if act is None:
+                    self._send_json(404, {"error": f"Action not found: {act_name}"})
+                    return
+                act.trigger()
+                self._send_json(200, {"status": "triggered", "action_name": act_name})
                 return
 
             if action == "set_brush":
@@ -247,6 +355,78 @@ class _BridgeHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"status": "drawn", "action": action})
                 return
 
+            if action == "select_region":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                mode = str(params.get("mode", "rect"))
+                if mode == "clear":
+                    doc.setSelection(None)
+                elif mode == "invert":
+                    sel = doc.selection()
+                    if sel is not None:
+                        sel.invert()
+                        doc.setSelection(sel)
+                else:
+                    sel = Selection()
+                    x, y = int(params.get("x", 0)), int(params.get("y", 0))
+                    w, h = int(params.get("width", 100)), int(params.get("height", 100))
+                    if mode == "ellipse":
+                        sel.selectElliptical(x, y, w, h)
+                    else:
+                        sel.select(x, y, w, h, 255)
+                    doc.setSelection(sel)
+                doc.refreshProjection()
+                self._send_json(200, {"status": "updated", "mode": mode})
+                return
+
+            if action == "resize_canvas":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                w = int(params.get("width", doc.width()))
+                h = int(params.get("height", doc.height()))
+                xo = int(params.get("x_offset", 0))
+                yo = int(params.get("y_offset", 0))
+                doc.resizeImage(xo, yo, w, h)
+                doc.refreshProjection()
+                self._send_json(200, {"status": "resized", "width": w, "height": h})
+                return
+
+            if action == "crop":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                x, y = int(params.get("x", 0)), int(params.get("y", 0))
+                w, h = int(params.get("width", doc.width())), int(params.get("height", doc.height()))
+                doc.crop(x, y, w, h)
+                doc.refreshProjection()
+                self._send_json(200, {"status": "cropped", "width": w, "height": h})
+                return
+
+            if action == "transform_layer":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                name = str(params.get("name") or "")
+                node = _find_node(doc.rootNode(), name) if name else doc.activeNode()
+                if node is None:
+                    self._send_json(404, {"error": "Layer not found"})
+                    return
+                dx, dy = int(params.get("dx", 0)), int(params.get("dy", 0))
+                if dx or dy:
+                    node.move(node.position().x() + dx, node.position().y() + dy)
+                sx, sy = float(params.get("scale_x", 1.0)), float(params.get("scale_y", 1.0))
+                if sx != 1.0 or sy != 1.0:
+                    b = node.bounds()
+                    node.scaleNode(QPointF(b.center().x(), b.center().y()), max(1, int(b.width() * sx)), max(1, int(b.height() * sy)), "Bicubic")
+                deg = float(params.get("rotate_deg", 0.0))
+                if deg != 0.0:
+                    node.rotateNode(math.radians(deg))
+                doc.refreshProjection()
+                self._send_json(200, {"status": "transformed", "name": node.name()})
+                return
+
             if action == "apply_filter":
                 if doc is None:
                     self._send_json(400, {"error": "No active document"})
@@ -264,6 +444,23 @@ class _BridgeHandler(BaseHTTPRequestHandler):
                 ok = flt.apply(node, 0, 0, doc.width(), doc.height())
                 doc.refreshProjection()
                 self._send_json(200, {"status": "applied" if ok else "failed", "filter_name": filter_name})
+                return
+
+            if action == "set_animation_settings":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                if params.get("fps") is not None:
+                    doc.setFramesPerSecond(int(params["fps"]))
+                if params.get("start_frame") is not None and params.get("end_frame") is not None:
+                    doc.setFullClipRangeStartTime(int(params["start_frame"]))
+                    doc.setFullClipRangeEndTime(int(params["end_frame"]))
+                if params.get("current_frame") is not None:
+                    doc.setCurrentTime(int(params["current_frame"]))
+                if params.get("add_keyframe") and doc.activeNode() is not None:
+                    doc.activeNode().enableAnimation()
+                    doc.activeNode().setPinnedToTimeline(True)
+                self._send_json(200, {"status": "updated", "fps": doc.framesPerSecond(), "current_frame": doc.currentTime()})
                 return
 
             if action == "export_animation":
