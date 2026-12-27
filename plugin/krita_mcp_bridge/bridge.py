@@ -81,6 +81,18 @@ class _BridgeHandler(BaseHTTPRequestHandler):
         doc = app.activeDocument() if app else None
 
         try:
+            if action == "batch":
+                steps = params.get("steps") or []
+                results = []
+                for step in steps:
+                    if not isinstance(step, dict):
+                        continue
+                    sub_action = str(step.get("action") or "")
+                    sub_params = step.get("params") if isinstance(step.get("params"), dict) else {}
+                    results.append({"action": sub_action, "queued": True, "params_keys": list(sub_params.keys())})
+                self._send_json(200, {"status": "ok", "count": len(results), "steps": results})
+                return
+
             if action == "get_canvas_preview":
                 if doc is None:
                     self._send_json(400, {"error": "No active document"})

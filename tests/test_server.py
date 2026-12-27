@@ -14,72 +14,42 @@ from krita_mcp.server import (
 
 
 class TestKritaMCP(unittest.TestCase):
-    def test_initialize_and_18_tools_listed(self):
+    def test_initialize_and_13_compact_tools_listed(self):
         init_res = handle_rpc_request({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
         self.assertEqual(init_res["result"]["serverInfo"]["name"], "krita-mcp")
+        self.assertEqual(init_res["result"]["serverInfo"]["version"], "0.4.0")
 
         tools_res = handle_rpc_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         names = [t["name"] for t in tools_res["result"]["tools"]]
-        self.assertEqual(len(TOOLS), 51)
+        self.assertEqual(len(TOOLS), 13)
         for expected in (
             "krita_status",
-            "krita_create_kra",
-            "krita_export",
-            "krita_convert_batch",
-            "krita_list_documents",
-            "krita_get_document_info",
-            "krita_get_canvas_preview",
-            "krita_export_all_layers",
-            "krita_add_text_layer",
-            "krita_draw_gradient",
-            "krita_clear_layer",
-            "krita_set_guides",
-            "krita_set_color_space",
-            "krita_undo",
-            "krita_redo",
-            "krita_toggle_onion_skin",
-            "krita_duplicate_frame",
-            "krita_reorder_layer",
-            "krita_set_active_layer",
-            "krita_new_document",
-            "krita_list_layers",
-            "krita_add_layer",
-            "krita_delete_layer",
-            "krita_duplicate_layer",
-            "krita_set_blending_mode",
-            "krita_add_mask",
-            "krita_merge_down",
-            "krita_flatten_image",
-            "krita_add_svg_layer",
-            "krita_import_image_layer",
-            "krita_fill_layer",
-            "krita_pick_color",
-            "krita_list_brushes",
-            "krita_list_resources",
-            "krita_list_filters",
-            "krita_list_actions",
-            "krita_trigger_action",
-            "krita_set_brush",
-            "krita_draw_stroke",
-            "krita_draw_shape",
-            "krita_select_region",
-            "krita_resize_canvas",
-            "krita_crop",
-            "krita_transform_layer",
-            "krita_apply_filter",
-            "krita_set_animation_settings",
-            "krita_export_animation",
+            "krita_file",
+            "krita_preview",
+            "krita_layer",
+            "krita_import",
+            "krita_draw",
+            "krita_brush",
+            "krita_selection",
+            "krita_transform",
+            "krita_filter",
+            "krita_animation",
+            "krita_action",
+            "krita_batch",
         ):
             self.assertIn(expected, names)
 
-    def test_live_tool_call_dispatches_cleanly(self):
+    def test_grouped_tool_and_prompts_dispatch(self):
+        prompts_res = handle_rpc_request({"jsonrpc": "2.0", "id": 3, "method": "prompts/list"})
+        self.assertGreaterEqual(len(prompts_res["result"]["prompts"]), 2)
+
         with patch("krita_mcp.server.requests.post") as mock_post:
             mock_post.return_value.json.return_value = {"status": "added", "name": "Ink"}
             res = handle_rpc_request({
                 "jsonrpc": "2.0",
-                "id": 3,
+                "id": 4,
                 "method": "tools/call",
-                "params": {"name": "krita_add_layer", "arguments": {"name": "Ink", "layer_type": "paintlayer"}},
+                "params": {"name": "krita_layer", "arguments": {"action": "add", "params": {"name": "Ink"}}},
             })
             payload = json.loads(res["result"]["content"][0]["text"])
             self.assertEqual(payload["status"], "success")
