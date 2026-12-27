@@ -11,7 +11,7 @@
   "packages": [
     {
       "registryType": "pypi",
-      "identifier": "krita-mcp",
+      "identifier": "krita-studio-mcp",
       "version": "0.1.0",
       "transport": {
         "type": "stdio"

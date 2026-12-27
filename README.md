@@ -24,11 +24,7 @@ An open-source, **token-efficient Model Context Protocol (MCP)** server and **Kr
   "mcpServers": {
     "krita": {
       "command": "uvx",
-      "args": [
-        "--from",
-        "git+https://github.com/YashkumarNavadiya/krita-mcp.git",
-        "krita-mcp"
-      ]
+      "args": ["krita-studio-mcp"]
     }
   }
 }
@@ -36,7 +32,7 @@ An open-source, **token-efficient Model Context Protocol (MCP)** server and **Kr
 
 ### Option 2: Install with `pip`
 ```bash
-pip install git+https://github.com/YashkumarNavadiya/krita-mcp.git
+pip install krita-studio-mcp
 ```
 
 ## Live Krita Plugin Setup (One-Command Auto-Install)
