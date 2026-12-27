@@ -55,6 +55,17 @@ class TestKritaMCP(unittest.TestCase):
             self.assertEqual(payload["status"], "success")
             self.assertEqual(payload["response"]["name"], "Ink")
 
+            # Verify new v0.5.0 operations dispatch cleanly
+            for tname, targs in (
+                ("krita_draw", {"action": "brush_stroke", "params": {"points": [[0, 0], [10, 10]]}}),
+                ("krita_brush", {"action": "get_palette", "params": {"palette_name": "Default"}}),
+                ("krita_import", {"kind": "list_shapes", "params": {"layer_name": "Vector"}}),
+                ("krita_filter", {"action": "info", "params": {"filter_name": "gaussian blur"}}),
+                ("krita_batch", {"steps": [{"action": "list_layers", "params": {}}]}),
+            ):
+                r = handle_rpc_request({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": tname, "arguments": targs}})
+                self.assertIn("result", r)
+
     def test_create_kra_fallback_zip(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             out_kra = Path(tmp_dir) / "sample.kra"

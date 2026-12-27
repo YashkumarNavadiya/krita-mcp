@@ -36,27 +36,27 @@ TOOLS: list[dict[str, Any]] = [
     _tool("krita_status", "Check Krita CLI, version, and live bridge health", {
         "bridge_url": {"type": "string", "default": DEFAULT_BRIDGE_URL},
     }),
-    _tool("krita_file", "Document & headless file ops: create_kra, export, convert_batch, list_documents, get_info, new, open, save, export_active", {
-        "action": {"type": "string", "enum": ["create_kra", "export", "convert_batch", "list_documents", "get_info", "new", "open", "save", "export_active"]},
+    _tool("krita_file", "Document & headless file ops: create_kra, export, convert_batch, launch_gui, list_documents, get_info, new, open, save, close, set_active, export_active", {
+        "action": {"type": "string", "enum": ["create_kra", "export", "convert_batch", "launch_gui", "list_documents", "get_info", "new", "open", "save", "close", "set_active", "export_active"]},
         "params": {"type": "object", "default": {}},
     }, ["action"]),
     _tool("krita_preview", "Get a compact base64 PNG canvas preview for visual inspection", {
         "max_width": {"type": "integer", "default": 512},
     }),
-    _tool("krita_layer", "Layer ops: list, add, delete, duplicate, reorder, set_active, set_properties, set_blending, add_mask, merge_down, flatten, clear, export_all", {
-        "action": {"type": "string", "enum": ["list", "add", "delete", "duplicate", "reorder", "set_active", "set_properties", "set_blending", "add_mask", "merge_down", "flatten", "clear", "export_all"]},
+    _tool("krita_layer", "Layer & mask ops: list, add, add_fill, add_clone, delete, duplicate, reorder, set_active, set_properties, set_blending, add_mask, merge_down, flatten, clear, export_all", {
+        "action": {"type": "string", "enum": ["list", "add", "add_fill", "add_clone", "delete", "duplicate", "reorder", "set_active", "set_properties", "set_blending", "add_mask", "merge_down", "flatten", "clear", "export_all"]},
         "params": {"type": "object", "default": {}},
     }, ["action"]),
-    _tool("krita_import", "Import svg, text, or image (PNG/JPG/WebP) as a new Krita layer", {
-        "kind": {"type": "string", "enum": ["svg", "text", "image"]},
+    _tool("krita_import", "Import/edit vector & raster layers: svg, text, image, list_shapes, edit_shape", {
+        "kind": {"type": "string", "enum": ["svg", "text", "image", "list_shapes", "edit_shape"]},
         "params": {"type": "object", "default": {}},
     }, ["kind"]),
-    _tool("krita_draw", "Paint/draw ops: stroke, shape, fill, gradient, pick_color", {
-        "action": {"type": "string", "enum": ["stroke", "shape", "fill", "gradient", "pick_color"]},
+    _tool("krita_draw", "Paint/draw ops: brush_stroke (real brush engine), stroke, shape, fill, gradient, pick_color", {
+        "action": {"type": "string", "enum": ["brush_stroke", "stroke", "shape", "fill", "gradient", "pick_color"]},
         "params": {"type": "object", "default": {}},
     }, ["action"]),
-    _tool("krita_brush", "Brush & resource discovery: list_brushes, set_brush, list_resources", {
-        "action": {"type": "string", "enum": ["list_brushes", "set_brush", "list_resources"]},
+    _tool("krita_brush", "Brushes, palettes & resources: list_brushes, set_brush, list_resources, get_palette, add_palette_color", {
+        "action": {"type": "string", "enum": ["list_brushes", "set_brush", "list_resources", "get_palette", "add_palette_color"]},
         "params": {"type": "object", "default": {}},
     }, ["action"]),
     _tool("krita_selection", "Selection ops: rect, ellipse, clear, invert", {
@@ -66,12 +66,12 @@ TOOLS: list[dict[str, Any]] = [
         "width": {"type": "integer", "default": 100},
         "height": {"type": "integer", "default": 100},
     }),
-    _tool("krita_transform", "Canvas & layer geometry: resize_canvas, crop, transform_layer, set_guides, set_color_space", {
-        "action": {"type": "string", "enum": ["resize_canvas", "crop", "transform_layer", "set_guides", "set_color_space"]},
+    _tool("krita_transform", "Canvas, view & layer geometry: resize_canvas, crop, transform_layer, set_guides, set_color_space, set_view", {
+        "action": {"type": "string", "enum": ["resize_canvas", "crop", "transform_layer", "set_guides", "set_color_space", "set_view"]},
         "params": {"type": "object", "default": {}},
     }, ["action"]),
-    _tool("krita_filter", "Filter ops: list or apply (e.g. gaussian blur, sharpen, invert)", {
-        "action": {"type": "string", "enum": ["list", "apply"]},
+    _tool("krita_filter", "Filter ops: list, info, apply (e.g. gaussian blur, sharpen, invert)", {
+        "action": {"type": "string", "enum": ["list", "info", "apply"]},
         "params": {"type": "object", "default": {}},
     }, ["action"]),
     _tool("krita_animation", "Animation timeline ops: set_settings, toggle_onion_skin, duplicate_frame, export", {
@@ -230,6 +230,8 @@ _GROUP_BRIDGE_MAP: dict[str, dict[str, str]] = {
     "krita_layer": {
         "list": "list_layers",
         "add": "add_layer",
+        "add_fill": "add_fill_layer",
+        "add_clone": "add_clone_layer",
         "delete": "delete_layer",
         "duplicate": "duplicate_layer",
         "reorder": "reorder_layer",
@@ -246,8 +248,11 @@ _GROUP_BRIDGE_MAP: dict[str, dict[str, str]] = {
         "svg": "add_svg_layer",
         "text": "add_text_layer",
         "image": "import_image_layer",
+        "list_shapes": "list_vector_shapes",
+        "edit_shape": "edit_vector_shape",
     },
     "krita_draw": {
+        "brush_stroke": "brush_stroke",
         "stroke": "draw_stroke",
         "shape": "draw_shape",
         "fill": "fill_layer",
@@ -258,6 +263,8 @@ _GROUP_BRIDGE_MAP: dict[str, dict[str, str]] = {
         "list_brushes": "list_brushes",
         "set_brush": "set_brush",
         "list_resources": "list_resources",
+        "get_palette": "get_palette_colors",
+        "add_palette_color": "add_palette_color",
     },
     "krita_transform": {
         "resize_canvas": "resize_canvas",
@@ -265,9 +272,11 @@ _GROUP_BRIDGE_MAP: dict[str, dict[str, str]] = {
         "transform_layer": "transform_layer",
         "set_guides": "set_guides",
         "set_color_space": "set_color_space",
+        "set_view": "set_view",
     },
     "krita_filter": {
         "list": "list_filters",
+        "info": "get_filter_info",
         "apply": "apply_filter",
     },
     "krita_animation": {
@@ -297,12 +306,20 @@ def _dispatch_tool(tool_name: str, tool_args: dict[str, Any]) -> dict[str, Any]:
 
     if tool_name == "krita_batch":
         steps = tool_args.get("steps") or []
-        results = [krita_live_command(str(s.get("action") or ""), s.get("params") or {}) for s in steps if isinstance(s, dict)]
-        return {"status": "ok", "count": len(results), "results": results}
+        return krita_live_command("batch", {"steps": steps})
 
     if tool_name == "krita_file":
         act = str(tool_args.get("action") or "")
         p = tool_args.get("params") or {}
+        if act == "launch_gui":
+            krita_bin = shutil.which("krita")
+            if not krita_bin:
+                raise RuntimeError("krita executable not found in PATH")
+            env = os.environ.copy()
+            if not env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY"):
+                env["QT_QPA_PLATFORM"] = "offscreen"
+            subprocess.Popen([krita_bin, "--nosplash"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+            return {"status": "launching", "krita_path": krita_bin}
         if act == "create_kra":
             return krita_create_kra(
                 out_path=str(p["out_path"]),
@@ -321,6 +338,8 @@ def _dispatch_tool(tool_name: str, tool_args: dict[str, Any]) -> dict[str, Any]:
             "new": "new_document",
             "open": "open_document",
             "save": "save_document",
+            "close": "close_document",
+            "set_active": "set_active_document",
             "export_active": "export_active",
         }
         if act in file_live:

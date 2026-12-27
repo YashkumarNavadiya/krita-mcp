@@ -34,15 +34,15 @@ Then restart Krita if it is already open.
 
 ## Tools (13 Compact Grouped Tools)
 - `krita_status` — CLI version & live bridge health
-- `krita_file` — `create_kra`, `export`, `convert_batch`, `list_documents`, `get_info`, `new`, `open`, `save`, `export_active`
+- `krita_file` — `create_kra`, `export`, `convert_batch`, `launch_gui`, `list_documents`, `get_info`, `new`, `open`, `save`, `close`, `set_active`, `export_active`
 - `krita_preview` — Compact base64 PNG canvas preview
-- `krita_layer` — `list`, `add`, `delete`, `duplicate`, `reorder`, `set_active`, `set_properties`, `set_blending`, `add_mask`, `merge_down`, `flatten`, `clear`, `export_all`
-- `krita_import` — `svg`, `text`, `image`
-- `krita_draw` — `stroke`, `shape`, `fill`, `gradient`, `pick_color`
-- `krita_brush` — `list_brushes`, `set_brush`, `list_resources`
+- `krita_layer` — `list`, `add`, `add_fill`, `add_clone`, `delete`, `duplicate`, `reorder`, `set_active`, `set_properties`, `set_blending`, `add_mask` (`transparencymask`, `filtermask`, `transformmask`, `colorizemask`), `merge_down`, `flatten`, `clear`, `export_all`
+- `krita_import` — `svg`, `text`, `image`, `list_shapes`, `edit_shape`
+- `krita_draw` — `brush_stroke` (real Krita brush engine), `stroke`, `shape`, `fill`, `gradient`, `pick_color`
+- `krita_brush` — `list_brushes`, `set_brush`, `list_resources`, `get_palette`, `add_palette_color`
 - `krita_selection` — `rect`, `ellipse`, `clear`, `invert`
-- `krita_transform` — `resize_canvas`, `crop`, `transform_layer`, `set_guides`, `set_color_space`
-- `krita_filter` — `list`, `apply`
+- `krita_transform` — `resize_canvas`, `crop`, `transform_layer`, `set_guides`, `set_color_space`, `set_view`
+- `krita_filter` — `list`, `info`, `apply`
 - `krita_animation` — `set_settings`, `toggle_onion_skin`, `duplicate_frame`, `export`
 - `krita_action` — `list`, `trigger`, `undo`, `redo`
-- `krita_batch` — Execute multiple bridge actions in one call
+- `krita_batch` — Execute multiple bridge actions in a single call
