@@ -46,7 +46,15 @@ TOOLS: list[dict[str, Any]] = [
         "kra_path": {"type": "string"},
         "out_path": {"type": "string"},
     }, ["kra_path", "out_path"]),
+    _tool("krita_convert_batch", "Batch-export multiple .kra/.svg/.png files headlessly via Krita CLI", {
+        "inputs": {"type": "array", "items": {"type": "string"}},
+        "out_dir": {"type": "string"},
+        "ext": {"type": "string", "default": "png"},
+    }, ["inputs", "out_dir"]),
     _tool("krita_list_documents", "List all open documents in the running Krita GUI", {
+        "bridge_url": {"type": "string", "default": DEFAULT_BRIDGE_URL},
+    }),
+    _tool("krita_get_document_info", "Get detailed metadata (dimensions, color model, FPS, active layer) of the active document", {
         "bridge_url": {"type": "string", "default": DEFAULT_BRIDGE_URL},
     }),
     _tool("krita_new_document", "Create and open a new canvas in the running Krita GUI", {
@@ -101,6 +109,22 @@ TOOLS: list[dict[str, Any]] = [
         "name": {"type": "string", "default": "SVG Layer"},
         "svg_content": {"type": "string"},
     }, ["svg_content"]),
+    _tool("krita_import_image_layer", "Import a PNG/JPG/WebP image file as a new paint layer in the active document", {
+        "file_path": {"type": "string"},
+        "layer_name": {"type": "string", "default": "Imported Image"},
+    }, ["file_path"]),
+    _tool("krita_duplicate_layer", "Duplicate a named or active layer", {
+        "name": {"type": "string", "default": ""},
+        "new_name": {"type": "string", "default": ""},
+    }),
+    _tool("krita_fill_layer", "Fill the named or active paint layer with a solid color (#RRGGBB)", {
+        "color_hex": {"type": "string", "default": "#FFFFFF"},
+        "layer_name": {"type": "string", "default": ""},
+    }),
+    _tool("krita_pick_color", "Sample the RGBA/hex color at pixel coordinates (x, y) on the active canvas", {
+        "x": {"type": "integer"},
+        "y": {"type": "integer"},
+    }, ["x", "y"]),
     _tool("krita_list_brushes", "Search available Krita brush presets by keyword", {
         "query": {"type": "string", "default": ""},
         "limit": {"type": "integer", "default": 30},
@@ -297,6 +321,19 @@ def krita_export(kra_path: str, out_path: str) -> dict[str, Any]:
     return {"status": "exported", "out_path": out_path, "exists": Path(out_path).is_file()}
 
 
+def krita_convert_batch(inputs: list[str], out_dir: str, ext: str = "png") -> dict[str, Any]:
+    out_root = Path(out_dir)
+    out_root.mkdir(parents=True, exist_ok=True)
+    clean_ext = ext.lstrip(".").lower() or "png"
+    exported: list[str] = []
+    for item in inputs:
+        src = Path(item)
+        dst = out_root / f"{src.stem}.{clean_ext}"
+        krita_export(str(src), str(dst))
+        exported.append(str(dst))
+    return {"status": "exported", "count": len(exported), "outputs": exported}
+
+
 def krita_live_command(
     action: str, params: Optional[dict[str, Any]] = None, bridge_url: str = DEFAULT_BRIDGE_URL
 ) -> dict[str, Any]:
@@ -311,6 +348,7 @@ def krita_live_command(
 
 _LIVE_ACTIONS = {
     "krita_list_documents": "list_documents",
+    "krita_get_document_info": "get_document_info",
     "krita_new_document": "new_document",
     "krita_open_document": "open_document",
     "krita_save_document": "save_document",
@@ -318,12 +356,16 @@ _LIVE_ACTIONS = {
     "krita_list_layers": "list_layers",
     "krita_add_layer": "add_layer",
     "krita_delete_layer": "delete_layer",
+    "krita_duplicate_layer": "duplicate_layer",
     "krita_set_layer_properties": "set_layer_properties",
     "krita_set_blending_mode": "set_blending_mode",
     "krita_add_mask": "add_mask",
     "krita_merge_down": "merge_down",
     "krita_flatten_image": "flatten_image",
     "krita_add_svg_layer": "add_svg_layer",
+    "krita_import_image_layer": "import_image_layer",
+    "krita_fill_layer": "fill_layer",
+    "krita_pick_color": "pick_color",
     "krita_list_brushes": "list_brushes",
     "krita_list_resources": "list_resources",
     "krita_list_filters": "list_filters",
@@ -355,6 +397,12 @@ def _dispatch_tool(tool_name: str, tool_args: dict[str, Any]) -> dict[str, Any]:
         )
     if tool_name == "krita_export":
         return krita_export(kra_path=str(tool_args["kra_path"]), out_path=str(tool_args["out_path"]))
+    if tool_name == "krita_convert_batch":
+        return krita_convert_batch(
+            inputs=[str(x) for x in (tool_args.get("inputs") or [])],
+            out_dir=str(tool_args["out_dir"]),
+            ext=str(tool_args.get("ext", "png")),
+        )
     if tool_name in _LIVE_ACTIONS:
         bridge_url = str(tool_args.get("bridge_url", DEFAULT_BRIDGE_URL))
         return krita_live_command(_LIVE_ACTIONS[tool_name], params=tool_args, bridge_url=bridge_url)

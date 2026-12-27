@@ -81,6 +81,93 @@ class _BridgeHandler(BaseHTTPRequestHandler):
         doc = app.activeDocument() if app else None
 
         try:
+            if action == "get_document_info":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                active_node = doc.activeNode()
+                self._send_json(200, {
+                    "status": "ok",
+                    "name": doc.name(),
+                    "file_name": doc.fileName(),
+                    "width": doc.width(),
+                    "height": doc.height(),
+                    "resolution": doc.resolution(),
+                    "color_model": doc.colorModel(),
+                    "color_depth": doc.colorDepth(),
+                    "fps": doc.framesPerSecond(),
+                    "current_frame": doc.currentTime(),
+                    "active_layer": active_node.name() if active_node else "",
+                })
+                return
+
+            if action == "duplicate_layer":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                name = str(params.get("name") or "")
+                node = _find_node(doc.rootNode(), name) if name else doc.activeNode()
+                if node is None:
+                    self._send_json(404, {"error": "Layer not found"})
+                    return
+                dup = node.duplicate()
+                if params.get("new_name"):
+                    dup.setName(str(params["new_name"]))
+                doc.rootNode().addChildNode(dup, node)
+                doc.refreshProjection()
+                self._send_json(200, {"status": "duplicated", "name": dup.name()})
+                return
+
+            if action == "import_image_layer":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                file_path = str(params.get("file_path") or "")
+                name = str(params.get("layer_name") or "Imported Image")
+                qimg = QImage(file_path)
+                if qimg.isNull():
+                    self._send_json(400, {"error": f"Failed to load image: {file_path}"})
+                    return
+                qimg = qimg.convertToFormat(QImage.Format.Format_ARGB32)
+                node = doc.createNode(name, "paintlayer")
+                bits = qimg.bits()
+                bits.setsize(qimg.sizeInBytes())
+                node.setPixelData(QByteArray(bits.asstring()), 0, 0, qimg.width(), qimg.height())
+                doc.rootNode().addChildNode(node, None)
+                doc.refreshProjection()
+                self._send_json(200, {"status": "imported", "layer_name": name, "width": qimg.width(), "height": qimg.height()})
+                return
+
+            if action == "fill_layer":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                layer_name = str(params.get("layer_name") or "")
+                node = _find_node(doc.rootNode(), layer_name) if layer_name else doc.activeNode()
+                if node is None:
+                    self._send_json(404, {"error": "Layer not found"})
+                    return
+                w, h = doc.width(), doc.height()
+                qimg = QImage(w, h, QImage.Format.Format_ARGB32)
+                qimg.fill(QColor(str(params.get("color_hex", "#FFFFFF"))))
+                bits = qimg.bits()
+                bits.setsize(qimg.sizeInBytes())
+                node.setPixelData(QByteArray(bits.asstring()), 0, 0, w, h)
+                doc.refreshProjection()
+                self._send_json(200, {"status": "filled", "layer_name": node.name()})
+                return
+
+            if action == "pick_color":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                x, y = int(params.get("x", 0)), int(params.get("y", 0))
+                raw = doc.pixelData(x, y, 1, 1)
+                qimg = QImage(raw, 1, 1, QImage.Format.Format_ARGB32)
+                c = qimg.pixelColor(0, 0)
+                self._send_json(200, {"status": "ok", "x": x, "y": y, "hex": c.name(), "rgba": [c.red(), c.green(), c.blue(), c.alpha()]})
+                return
+
             if action == "list_documents":
                 docs = [
                     {"name": d.name(), "width": d.width(), "height": d.height(), "color_depth": d.colorDepth()}
