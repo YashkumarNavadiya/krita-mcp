@@ -57,6 +57,13 @@ TOOLS: list[dict[str, Any]] = [
     _tool("krita_get_document_info", "Get detailed metadata (dimensions, color model, FPS, active layer) of the active document", {
         "bridge_url": {"type": "string", "default": DEFAULT_BRIDGE_URL},
     }),
+    _tool("krita_get_canvas_preview", "Return a downscaled PNG preview (base64) of the active canvas for visual inspection", {
+        "max_width": {"type": "integer", "default": 640},
+    }),
+    _tool("krita_export_all_layers", "Export every top-level layer as a separate transparent PNG sprite into out_dir", {
+        "out_dir": {"type": "string"},
+        "prefix": {"type": "string", "default": ""},
+    }, ["out_dir"]),
     _tool("krita_new_document", "Create and open a new canvas in the running Krita GUI", {
         "width": {"type": "integer", "default": 1280},
         "height": {"type": "integer", "default": 720},
@@ -205,6 +212,58 @@ TOOLS: list[dict[str, Any]] = [
         "current_frame": {"type": "integer"},
         "add_keyframe": {"type": "boolean", "default": False},
     }),
+    _tool("krita_add_text_layer", "Add editable vector text (titles, captions, speech labels) as a new vector layer", {
+        "text": {"type": "string"},
+        "x": {"type": "number", "default": 100},
+        "y": {"type": "number", "default": 100},
+        "font_size": {"type": "integer", "default": 36},
+        "color_hex": {"type": "string", "default": "#1C2026"},
+        "font_family": {"type": "string", "default": "Sans"},
+        "name": {"type": "string", "default": "Text Layer"},
+    }, ["text"]),
+    _tool("krita_draw_gradient", "Draw a linear gradient fill across the named or active paint layer", {
+        "x1": {"type": "number", "default": 0},
+        "y1": {"type": "number", "default": 0},
+        "x2": {"type": "number", "default": 1280},
+        "y2": {"type": "number", "default": 720},
+        "start_hex": {"type": "string", "default": "#070B12"},
+        "end_hex": {"type": "string", "default": "#38BDF8"},
+        "layer_name": {"type": "string", "default": ""},
+    }),
+    _tool("krita_clear_layer", "Clear all pixels on the named or active paint layer to transparent", {
+        "layer_name": {"type": "string", "default": ""},
+    }),
+    _tool("krita_set_guides", "Set horizontal/vertical ruler guides (useful for 16:9 / 9:16 safe zones)", {
+        "x_guides": {"type": "array", "items": {"type": "number"}, "default": []},
+        "y_guides": {"type": "array", "items": {"type": "number"}, "default": []},
+        "visible": {"type": "boolean", "default": True},
+        "lock": {"type": "boolean", "default": False},
+    }),
+    _tool("krita_set_color_space", "Switch document color model (RGBA, CMYK, GRAYA), depth (U8, U16), and ICC profile", {
+        "color_model": {"type": "string", "default": "RGBA"},
+        "color_depth": {"type": "string", "default": "U8"},
+        "profile": {"type": "string", "default": ""},
+    }),
+    _tool("krita_undo", "Undo N steps in the active document history", {
+        "steps": {"type": "integer", "default": 1},
+    }),
+    _tool("krita_redo", "Redo N steps in the active document history", {
+        "steps": {"type": "integer", "default": 1},
+    }),
+    _tool("krita_toggle_onion_skin", "Toggle onion skinning on/off for frame-by-frame animation", {
+        "bridge_url": {"type": "string", "default": DEFAULT_BRIDGE_URL},
+    }),
+    _tool("krita_duplicate_frame", "Copy/advance animation frame state from src_frame to dst_frame", {
+        "src_frame": {"type": "integer", "default": 0},
+        "dst_frame": {"type": "integer", "default": 1},
+    }),
+    _tool("krita_reorder_layer", "Move a named or active layer up or down in the layer stack", {
+        "name": {"type": "string", "default": ""},
+        "direction": {"type": "string", "enum": ["up", "down"], "default": "up"},
+    }),
+    _tool("krita_set_active_layer", "Set the active target layer by name", {
+        "name": {"type": "string"},
+    }, ["name"]),
     _tool("krita_export_animation", "Export animation frames from the active animated Krita document", {
         "out_dir": {"type": "string"},
         "start_frame": {"type": "integer", "default": 0},
@@ -349,6 +408,19 @@ def krita_live_command(
 _LIVE_ACTIONS = {
     "krita_list_documents": "list_documents",
     "krita_get_document_info": "get_document_info",
+    "krita_get_canvas_preview": "get_canvas_preview",
+    "krita_export_all_layers": "export_all_layers",
+    "krita_add_text_layer": "add_text_layer",
+    "krita_draw_gradient": "draw_gradient",
+    "krita_clear_layer": "clear_layer",
+    "krita_set_guides": "set_guides",
+    "krita_set_color_space": "set_color_space",
+    "krita_undo": "undo",
+    "krita_redo": "redo",
+    "krita_toggle_onion_skin": "toggle_onion_skin",
+    "krita_duplicate_frame": "duplicate_frame",
+    "krita_reorder_layer": "reorder_layer",
+    "krita_set_active_layer": "set_active_layer",
     "krita_new_document": "new_document",
     "krita_open_document": "open_document",
     "krita_save_document": "save_document",

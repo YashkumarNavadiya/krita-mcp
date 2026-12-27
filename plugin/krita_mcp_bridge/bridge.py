@@ -9,8 +9,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
 from krita import Extension, Krita, Selection
-from PyQt6.QtCore import QByteArray, QPointF
-from PyQt6.QtGui import QColor, QImage, QPainter, QPen
+from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, QPointF
+from PyQt6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPen
 
 BRIDGE_HOST = "127.0.0.1"
 BRIDGE_PORT = 5731
@@ -81,6 +81,206 @@ class _BridgeHandler(BaseHTTPRequestHandler):
         doc = app.activeDocument() if app else None
 
         try:
+            if action == "get_canvas_preview":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                import base64
+                max_w = max(64, int(params.get("max_width", 640)))
+                w, h = doc.width(), doc.height()
+                raw = doc.pixelData(0, 0, w, h)
+                qimg = QImage(raw, w, h, QImage.Format.Format_ARGB32)
+                if w > max_w:
+                    qimg = qimg.scaledToWidth(max_w)
+                buf = QBuffer()
+                buf.open(QIODevice.OpenModeFlag.WriteOnly)
+                qimg.save(buf, "PNG")
+                b64 = base64.b64encode(bytes(buf.data())).decode("ascii")
+                self._send_json(200, {"status": "ok", "width": qimg.width(), "height": qimg.height(), "png_base64": b64})
+                return
+
+            if action == "export_all_layers":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                import os
+                out_dir = str(params.get("out_dir") or "")
+                prefix = str(params.get("prefix") or "")
+                if not out_dir:
+                    self._send_json(400, {"error": "out_dir required"})
+                    return
+                os.makedirs(out_dir, exist_ok=True)
+                exported = []
+                w, h = doc.width(), doc.height()
+                for idx, child in enumerate(doc.rootNode().childNodes()):
+                    raw = child.pixelData(0, 0, w, h)
+                    qimg = QImage(raw, w, h, QImage.Format.Format_ARGB32)
+                    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in child.name())
+                    out_file = os.path.join(out_dir, f"{prefix}{idx:02d}_{safe_name}.png")
+                    qimg.save(out_file, "PNG")
+                    exported.append(out_file)
+                self._send_json(200, {"status": "exported", "count": len(exported), "files": exported})
+                return
+
+            if action == "add_text_layer":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                from xml.sax.saxutils import escape as _xml_escape
+                text = _xml_escape(str(params.get("text") or "Text"))
+                name = str(params.get("name") or "Text Layer")
+                x = float(params.get("x", 100))
+                y = float(params.get("y", 100))
+                size = int(params.get("font_size", 36))
+                color = str(params.get("color_hex", "#1C2026"))
+                family = _xml_escape(str(params.get("font_family", "Sans")))
+                svg = (
+                    f'<svg xmlns="http://www.w3.org/2000/svg" width="{doc.width()}" height="{doc.height()}">'
+                    f'<text x="{x}" y="{y}" font-family="{family}" font-size="{size}" fill="{color}">{text}</text>'
+                    f"</svg>"
+                )
+                vlayer = doc.createVectorLayer(name)
+                doc.rootNode().addChildNode(vlayer, None)
+                shapes = vlayer.addShapesFromSvg(svg)
+                doc.refreshProjection()
+                self._send_json(200, {"status": "added", "name": name, "shapes_count": len(shapes)})
+                return
+
+            if action == "draw_gradient":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                layer_name = str(params.get("layer_name") or "")
+                node = _find_node(doc.rootNode(), layer_name) if layer_name else doc.activeNode()
+                if node is None:
+                    self._send_json(404, {"error": "Target paint layer not found"})
+                    return
+                w, h = doc.width(), doc.height()
+                qimg = QImage(w, h, QImage.Format.Format_ARGB32)
+                painter = QPainter(qimg)
+                grad = QLinearGradient(
+                    float(params.get("x1", 0)), float(params.get("y1", 0)),
+                    float(params.get("x2", w)), float(params.get("y2", h)),
+                )
+                grad.setColorAt(0.0, QColor(str(params.get("start_hex", "#070B12"))))
+                grad.setColorAt(1.0, QColor(str(params.get("end_hex", "#38BDF8"))))
+                painter.fillRect(0, 0, w, h, grad)
+                painter.end()
+                bits = qimg.bits()
+                bits.setsize(qimg.sizeInBytes())
+                node.setPixelData(QByteArray(bits.asstring()), 0, 0, w, h)
+                doc.refreshProjection()
+                self._send_json(200, {"status": "drawn", "layer_name": node.name()})
+                return
+
+            if action == "clear_layer":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                layer_name = str(params.get("layer_name") or "")
+                node = _find_node(doc.rootNode(), layer_name) if layer_name else doc.activeNode()
+                if node is None:
+                    self._send_json(404, {"error": "Layer not found"})
+                    return
+                w, h = doc.width(), doc.height()
+                qimg = QImage(w, h, QImage.Format.Format_ARGB32)
+                qimg.fill(QColor(0, 0, 0, 0))
+                bits = qimg.bits()
+                bits.setsize(qimg.sizeInBytes())
+                node.setPixelData(QByteArray(bits.asstring()), 0, 0, w, h)
+                doc.refreshProjection()
+                self._send_json(200, {"status": "cleared", "layer_name": node.name()})
+                return
+
+            if action == "set_guides":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                doc.setHorizontalGuides([float(y) for y in (params.get("y_guides") or [])])
+                doc.setVerticalGuides([float(x) for x in (params.get("x_guides") or [])])
+                doc.setGuidesVisible(bool(params.get("visible", True)))
+                doc.setGuidesLocked(bool(params.get("lock", False)))
+                self._send_json(200, {"status": "updated"})
+                return
+
+            if action == "set_color_space":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                model = str(params.get("color_model", "RGBA"))
+                depth = str(params.get("color_depth", "U8"))
+                profile = str(params.get("profile", ""))
+                ok = doc.setColorSpace(model, depth, profile)
+                doc.refreshProjection()
+                self._send_json(200, {"status": "updated" if ok else "failed", "color_model": model, "color_depth": depth})
+                return
+
+            if action in {"undo", "redo"}:
+                act_name = "edit_undo" if action == "undo" else "edit_redo"
+                act = app.action(act_name)
+                steps = max(1, min(50, int(params.get("steps", 1))))
+                if act is None:
+                    self._send_json(404, {"error": f"Action not found: {act_name}"})
+                    return
+                for _ in range(steps):
+                    act.trigger()
+                self._send_json(200, {"status": "triggered", "action": action, "steps": steps})
+                return
+
+            if action == "toggle_onion_skin":
+                act = app.action("toggle_onion_skin")
+                if act is None:
+                    self._send_json(404, {"error": "toggle_onion_skin action not available"})
+                    return
+                act.trigger()
+                self._send_json(200, {"status": "toggled"})
+                return
+
+            if action == "duplicate_frame":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                src = int(params.get("src_frame", 0))
+                dst = int(params.get("dst_frame", src + 1))
+                doc.setCurrentTime(src)
+                node = doc.activeNode()
+                if node is not None:
+                    node.enableAnimation()
+                doc.setCurrentTime(dst)
+                self._send_json(200, {"status": "updated", "src_frame": src, "dst_frame": dst})
+                return
+
+            if action == "reorder_layer":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                name = str(params.get("name") or "")
+                direction = str(params.get("direction", "up")).lower()
+                node = _find_node(doc.rootNode(), name) if name else doc.activeNode()
+                if node is None:
+                    self._send_json(404, {"error": "Layer not found"})
+                    return
+                act = app.action("move_layer_up" if direction == "up" else "move_layer_down")
+                doc.setActiveNode(node)
+                if act:
+                    act.trigger()
+                doc.refreshProjection()
+                self._send_json(200, {"status": "reordered", "name": node.name(), "direction": direction})
+                return
+
+            if action == "set_active_layer":
+                if doc is None:
+                    self._send_json(400, {"error": "No active document"})
+                    return
+                name = str(params.get("name") or "")
+                node = _find_node(doc.rootNode(), name)
+                if node is None:
+                    self._send_json(404, {"error": f"Layer not found: {name}"})
+                    return
+                doc.setActiveNode(node)
+                self._send_json(200, {"status": "active", "name": name})
+                return
+
             if action == "get_document_info":
                 if doc is None:
                     self._send_json(400, {"error": "No active document"})
