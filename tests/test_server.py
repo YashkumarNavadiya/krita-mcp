@@ -42,6 +42,13 @@ class TestKritaMCP(unittest.TestCase):
     def test_grouped_tool_and_prompts_dispatch(self):
         prompts_res = handle_rpc_request({"jsonrpc": "2.0", "id": 3, "method": "prompts/list"})
         self.assertGreaterEqual(len(prompts_res["result"]["prompts"]), 2)
+        pname = prompts_res["result"]["prompts"][0]["name"]
+        pg_res = handle_rpc_request({"jsonrpc": "2.0", "id": 30, "method": "prompts/get", "params": {"name": pname}})
+        self.assertIn("messages", pg_res["result"])
+        rl_res = handle_rpc_request({"jsonrpc": "2.0", "id": 31, "method": "resources/list"})
+        self.assertEqual(rl_res["result"]["resources"][0]["uri"], "krita://capabilities")
+        rr_res = handle_rpc_request({"jsonrpc": "2.0", "id": 32, "method": "resources/read", "params": {"uri": "krita://capabilities"}})
+        self.assertIn("krita_layer", rr_res["result"]["contents"][0]["text"])
 
         with patch("krita_mcp.server.requests.post") as mock_post:
             mock_post.return_value.json.return_value = {"status": "added", "name": "Ink"}

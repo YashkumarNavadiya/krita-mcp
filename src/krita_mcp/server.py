@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -14,7 +15,20 @@ from xml.sax.saxutils import escape as _xml_escape
 import requests
 from PIL import Image, ImageDraw
 
+logger = logging.getLogger("krita_mcp")
 DEFAULT_BRIDGE_URL = "http://127.0.0.1:5731"
+
+
+def _check_allowed_path(path: str) -> Path:
+    resolved = Path(path).expanduser().resolve()
+    roots_raw = os.environ.get("KRITA_MCP_ALLOWED_ROOTS", "").strip()
+    if not roots_raw:
+        return resolved
+    roots = [Path(r).expanduser().resolve() for r in roots_raw.split(os.pathsep) if r.strip()]
+    for root in roots:
+        if resolved == root or root in resolved.parents:
+            return resolved
+    raise PermissionError(f"Path '{resolved}' is outside KRITA_MCP_ALLOWED_ROOTS")
 
 
 def _validate_bridge_url(bridge_url: str) -> str:
@@ -366,7 +380,7 @@ def handle_rpc_request(req: dict[str, Any]) -> Optional[dict[str, Any]]:
             "id": req.get("id"),
             "result": {
                 "protocolVersion": "2024-11-05",
-                "capabilities": {"tools": {}, "prompts": {}},
+                "capabilities": {"tools": {}, "prompts": {}, "resources": {}},
                 "serverInfo": {"name": "krita-mcp", "version": "0.4.0"},
             },
         }
@@ -376,6 +390,37 @@ def handle_rpc_request(req: dict[str, Any]) -> Optional[dict[str, Any]]:
         return {"jsonrpc": "2.0", "id": req.get("id"), "result": {"tools": TOOLS}}
     if method == "prompts/list":
         return {"jsonrpc": "2.0", "id": req.get("id"), "result": {"prompts": PROMPTS}}
+    if method == "prompts/get":
+        pname = str(params.get("name") or "")
+        for pr in PROMPTS:
+            if pr.get("name") == pname:
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req.get("id"),
+                    "result": {"messages": [{"role": "user", "content": {"type": "text", "text": pr.get("description", pname)}}]},
+                }
+        return {"jsonrpc": "2.0", "id": req.get("id"), "error": {"code": -32602, "message": f"Unknown prompt: {pname}"}}
+    if method == "resources/list":
+        return {
+            "jsonrpc": "2.0",
+            "id": req.get("id"),
+            "result": {
+                "resources": [
+                    {
+                        "uri": "krita://capabilities",
+                        "name": "Krita MCP Capabilities",
+                        "description": "Grouped tool map and live bridge endpoint info",
+                        "mimeType": "application/json",
+                    }
+                ]
+            },
+        }
+    if method == "resources/read":
+        uri = str(params.get("uri") or "")
+        if uri == "krita://capabilities":
+            payload = {"bridge_url": DEFAULT_BRIDGE_URL, "tools": [t["name"] for t in TOOLS], "groups": _GROUP_BRIDGE_MAP}
+            return {"jsonrpc": "2.0", "id": req.get("id"), "result": {"contents": [{"uri": uri, "mimeType": "application/json", "text": json.dumps(payload, indent=2)}]}}
+        return {"jsonrpc": "2.0", "id": req.get("id"), "error": {"code": -32602, "message": f"Unknown resource: {uri}"}}
     if method == "tools/call":
         tool_name = str(params.get("name") or "")
         tool_args = params.get("arguments") or {}
@@ -433,6 +478,13 @@ def main() -> None:
     if "--install-plugin" in sys.argv[1:]:
         print(json.dumps(install_plugin(), indent=2))
         return
+    level_name = os.environ.get("LOG_LEVEL", "WARNING").upper()
+    if "--log-level" in sys.argv:
+        idx = sys.argv.index("--log-level")
+        if idx + 1 < len(sys.argv):
+            level_name = sys.argv[idx + 1].upper()
+    logging.basicConfig(stream=sys.stderr, level=getattr(logging, level_name, logging.WARNING), format="%(levelname)s:%(name)s:%(message)s")
+    logger.info("Starting krita-mcp stdio server")
     for line in sys.stdin:
         raw = line.strip()
         if not raw:
