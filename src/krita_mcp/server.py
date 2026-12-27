@@ -399,7 +399,43 @@ def handle_rpc_request(req: dict[str, Any]) -> Optional[dict[str, Any]]:
     return {"jsonrpc": "2.0", "id": req.get("id"), "error": {"code": -32601, "message": f"Method not found: {method}"}}
 
 
+def install_plugin(pykrita_dir: Path | None = None, kritarc_path: Path | None = None) -> dict[str, Any]:
+    """Install and auto-enable the Krita MCP Bridge plugin in Krita's user config."""
+    plugin_src = Path(__file__).resolve().parent.parent.parent / "plugin"
+    if not (plugin_src / "krita_mcp_bridge.desktop").is_file():
+        raise FileNotFoundError(f"Plugin files not found at {plugin_src}")
+
+    target_dir = pykrita_dir or (Path.home() / ".local" / "share" / "krita" / "pykrita")
+    target_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(plugin_src / "krita_mcp_bridge.desktop", target_dir / "krita_mcp_bridge.desktop")
+    shutil.copytree(plugin_src / "krita_mcp_bridge", target_dir / "krita_mcp_bridge", dirs_exist_ok=True)
+
+    rc_file = kritarc_path or (Path.home() / ".config" / "kritarc")
+    rc_file.parent.mkdir(parents=True, exist_ok=True)
+    lines = rc_file.read_text(encoding="utf-8").splitlines() if rc_file.is_file() else []
+    if "[python]" not in lines:
+        lines.extend(["", "[python]", "enable_krita_mcp_bridge=true"])
+    else:
+        idx = lines.index("[python]")
+        updated = False
+        for i in range(idx + 1, len(lines)):
+            if lines[i].startswith("["):
+                break
+            if lines[i].startswith("enable_krita_mcp_bridge="):
+                lines[i] = "enable_krita_mcp_bridge=true"
+                updated = True
+                break
+        if not updated:
+            lines.insert(idx + 1, "enable_krita_mcp_bridge=true")
+    rc_file.write_text("\n".join(lines).lstrip("\n") + "\n", encoding="utf-8")
+
+    return {"status": "installed", "pykrita_dir": str(target_dir), "kritarc": str(rc_file)}
+
+
 def main() -> None:
+    if "--install-plugin" in sys.argv[1:]:
+        print(json.dumps(install_plugin(), indent=2))
+        return
     for line in sys.stdin:
         raw = line.strip()
         if not raw:

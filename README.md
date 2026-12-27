@@ -1,6 +1,6 @@
 # krita-mcp
 
-An open-source **Model Context Protocol (MCP)** server and **Krita Python plugin** exposing **32 tools** for controlling [Krita](https://krita.org/) from AI assistants (Claude Desktop, Cursor, Antigravity, or custom agents).
+An open-source **Model Context Protocol (MCP)** server and **Krita Python plugin** exposing **32 tools** for controlling [Krita](https://krita.org/) from AI assistants (Claude Desktop, Cursor, or custom MCP clients).
 
 ## Features
 - **Zero-GUI Headless Mode:** Create native `.kra` documents (`krita_create_kra`) and export `.kra` artwork to PNG/JPG/WEBP/PDF (`krita_export`) using Krita CLI (`QT_QPA_PLATFORM=offscreen`).
@@ -20,6 +20,16 @@ cd krita-mcp
 pip install -e .
 ```
 
+## Live Krita Plugin Setup (One-Command Auto-Install)
+
+Run the built-in installer to copy **Krita MCP Bridge** into Krita's `pykrita` directory and enable it automatically in `kritarc`:
+```bash
+krita-mcp --install-plugin
+```
+Then restart Krita if it is already open.
+
+*(Manual fallback: copy `plugin/krita_mcp_bridge*` into `~/.local/share/krita/pykrita/` and enable **Krita MCP Bridge** in **Settings → Configure Krita → Python Plugin Manager**.)*
+
 ## MCP Client Configuration
 
 ```json
@@ -31,15 +41,6 @@ pip install -e .
   }
 }
 ```
-
-## Live Krita Plugin Setup (Required for Live Canvas/Layer Tools)
-
-Copy the plugin into Krita's `pykrita` directory:
-```bash
-mkdir -p ~/.local/share/krita/pykrita
-cp -r plugin/bingo_krita_bridge* ~/.local/share/krita/pykrita/
-```
-Then open Krita → **Settings → Configure Krita → Python Plugin Manager**, enable **BingoOS Krita MCP Bridge**, and restart Krita.
 
 ## Available Tools (32)
 

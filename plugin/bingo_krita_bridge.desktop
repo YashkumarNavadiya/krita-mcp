@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Service
-ServiceTypes=Krita/PythonPlugin
-X-KDE-Library=bingo_krita_bridge
-X-Python-2-Compatible=false
-Name=BingoOS Krita MCP Bridge
-Comment=Exposes a local HTTP/JSON bridge (127.0.0.1:5731) so BingoOS and MCP clients can control Krita.

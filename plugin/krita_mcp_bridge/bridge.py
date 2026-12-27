@@ -1,4 +1,4 @@
-"""BingoOS Krita Bridge Plugin (runs inside Krita's embedded Python)."""
+"""Krita MCP Bridge Plugin (runs inside Krita's embedded Python)."""
 
 from __future__ import annotations
 
@@ -480,7 +480,7 @@ class _BridgeHandler(BaseHTTPRequestHandler):
             self._send_json(500, {"error": str(exc)})
 
 
-class BingoKritaExtension(Extension):
+class KritaMCPBridgeExtension(Extension):
     def __init__(self, parent: Any) -> None:
         super().__init__(parent)
         self._server: HTTPServer | None = None
@@ -501,4 +501,4 @@ class BingoKritaExtension(Extension):
 
 
 def register_bridge() -> None:
-    Krita.instance().addExtension(BingoKritaExtension(Krita.instance()))
+    Krita.instance().addExtension(KritaMCPBridgeExtension(Krita.instance()))
