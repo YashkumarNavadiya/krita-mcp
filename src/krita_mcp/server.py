@@ -31,185 +31,65 @@ def _tool(name: str, description: str, properties: dict[str, Any], required: lis
     return {"name": name, "description": description, "inputSchema": schema}
 
 
+# Token-efficient grouped MCP tools (13 compact schemas covering all 50+ Krita capabilities)
 TOOLS: list[dict[str, Any]] = [
-    _tool("krita_status", "Check Krita CLI installation, version, and live GUI bridge status", {
+    _tool("krita_status", "Check Krita CLI, version, and live bridge health", {
         "bridge_url": {"type": "string", "default": DEFAULT_BRIDGE_URL},
     }),
-    _tool("krita_create_kra", "Create a new native Krita .kra project archive headlessly", {
-        "out_path": {"type": "string"},
-        "width": {"type": "integer", "default": 1280},
-        "height": {"type": "integer", "default": 720},
-        "title": {"type": "string", "default": "Krita Artwork"},
-        "bg_hex": {"type": "string", "default": "#FAF8F2"},
-    }, ["out_path"]),
-    _tool("krita_export", "Export a .kra file to PNG/JPG/WEBP/PDF headlessly via Krita CLI", {
-        "kra_path": {"type": "string"},
-        "out_path": {"type": "string"},
-    }, ["kra_path", "out_path"]),
-    _tool("krita_convert_batch", "Batch-export multiple .kra/.svg/.png files headlessly via Krita CLI", {
-        "inputs": {"type": "array", "items": {"type": "string"}},
-        "out_dir": {"type": "string"},
-        "ext": {"type": "string", "default": "png"},
-    }, ["inputs", "out_dir"]),
-    _tool("krita_list_documents", "List all open documents in the running Krita GUI", {
-        "bridge_url": {"type": "string", "default": DEFAULT_BRIDGE_URL},
+    _tool("krita_file", "Document & headless file ops: create_kra, export, convert_batch, launch_gui, list_documents, get_info, new, open, save, close, set_active, export_active", {
+        "action": {"type": "string", "enum": ["create_kra", "export", "convert_batch", "launch_gui", "list_documents", "get_info", "new", "open", "save", "close", "set_active", "export_active"]},
+        "params": {"type": "object", "default": {}},
+    }, ["action"]),
+    _tool("krita_preview", "Get a compact base64 PNG canvas preview for visual inspection", {
+        "max_width": {"type": "integer", "default": 512},
     }),
-    _tool("krita_get_document_info", "Get detailed metadata (dimensions, color model, FPS, active layer) of the active document", {
-        "bridge_url": {"type": "string", "default": DEFAULT_BRIDGE_URL},
-    }),
-    _tool("krita_new_document", "Create and open a new canvas in the running Krita GUI", {
-        "width": {"type": "integer", "default": 1280},
-        "height": {"type": "integer", "default": 720},
-        "name": {"type": "string", "default": "Krita Canvas"},
-        "resolution": {"type": "number", "default": 120.0},
-    }),
-    _tool("krita_open_document", "Open an existing .kra, .png, or .svg file in Krita GUI", {
-        "file_path": {"type": "string"},
-    }, ["file_path"]),
-    _tool("krita_save_document", "Save the active document in Krita GUI (optional Save As path)", {
-        "file_path": {"type": "string", "default": ""},
-    }),
-    _tool("krita_export_active", "Export the active live document in Krita GUI to an image file", {
-        "out_path": {"type": "string"},
-    }, ["out_path"]),
-    _tool("krita_list_layers", "List the full layer hierarchy of the active Krita document", {
-        "bridge_url": {"type": "string", "default": DEFAULT_BRIDGE_URL},
-    }),
-    _tool("krita_add_layer", "Add a paintlayer, vectorlayer, or grouplayer to the active document", {
-        "name": {"type": "string", "default": "New Layer"},
-        "layer_type": {"type": "string", "enum": ["paintlayer", "vectorlayer", "grouplayer"], "default": "paintlayer"},
-        "opacity": {"type": "integer", "default": 255},
-    }),
-    _tool("krita_delete_layer", "Delete a named layer from the active Krita document", {
-        "name": {"type": "string"},
-    }, ["name"]),
-    _tool("krita_set_layer_properties", "Update visibility, opacity (0-255), or lock state of a named layer", {
-        "name": {"type": "string"},
-        "visible": {"type": "boolean"},
-        "opacity": {"type": "integer"},
-        "locked": {"type": "boolean"},
-    }, ["name"]),
-    _tool("krita_set_blending_mode", "Set blending mode (normal, multiply, screen, overlay, addition, etc.) on a layer", {
-        "name": {"type": "string"},
-        "blending_mode": {"type": "string"},
-    }, ["name", "blending_mode"]),
-    _tool("krita_add_mask", "Add a transparency mask or filter mask to a layer", {
-        "layer_name": {"type": "string", "default": ""},
-        "mask_name": {"type": "string", "default": "Mask"},
-        "mask_type": {"type": "string", "enum": ["transparencymask", "filtermask"], "default": "transparencymask"},
-        "filter_name": {"type": "string", "default": ""},
-    }),
-    _tool("krita_merge_down", "Merge the named or active layer down into the layer below it", {
-        "name": {"type": "string", "default": ""},
-    }),
-    _tool("krita_flatten_image", "Flatten all layers in the active Krita document", {
-        "bridge_url": {"type": "string", "default": DEFAULT_BRIDGE_URL},
-    }),
-    _tool("krita_add_svg_layer", "Import SVG markup as a new vector layer in the active Krita document", {
-        "name": {"type": "string", "default": "SVG Layer"},
-        "svg_content": {"type": "string"},
-    }, ["svg_content"]),
-    _tool("krita_import_image_layer", "Import a PNG/JPG/WebP image file as a new paint layer in the active document", {
-        "file_path": {"type": "string"},
-        "layer_name": {"type": "string", "default": "Imported Image"},
-    }, ["file_path"]),
-    _tool("krita_duplicate_layer", "Duplicate a named or active layer", {
-        "name": {"type": "string", "default": ""},
-        "new_name": {"type": "string", "default": ""},
-    }),
-    _tool("krita_fill_layer", "Fill the named or active paint layer with a solid color (#RRGGBB)", {
-        "color_hex": {"type": "string", "default": "#FFFFFF"},
-        "layer_name": {"type": "string", "default": ""},
-    }),
-    _tool("krita_pick_color", "Sample the RGBA/hex color at pixel coordinates (x, y) on the active canvas", {
-        "x": {"type": "integer"},
-        "y": {"type": "integer"},
-    }, ["x", "y"]),
-    _tool("krita_list_brushes", "Search available Krita brush presets by keyword", {
-        "query": {"type": "string", "default": ""},
-        "limit": {"type": "integer", "default": 30},
-    }),
-    _tool("krita_list_resources", "Search Krita gradients, palettes, patterns, workspaces, or presets", {
-        "resource_type": {"type": "string", "enum": ["gradient", "palette", "pattern", "workspace", "preset"], "default": "gradient"},
-        "query": {"type": "string", "default": ""},
-        "limit": {"type": "integer", "default": 30},
-    }),
-    _tool("krita_list_filters", "List available Krita image filters", {
-        "query": {"type": "string", "default": ""},
-        "limit": {"type": "integer", "default": 50},
-    }),
-    _tool("krita_list_actions", "Search all built-in Krita GUI menu/shortcut actions", {
-        "query": {"type": "string", "default": ""},
-        "limit": {"type": "integer", "default": 50},
-    }),
-    _tool("krita_trigger_action", "Trigger any built-in Krita action by name (e.g. edit_undo, mirror_canvas)", {
-        "action_name": {"type": "string"},
-    }, ["action_name"]),
-    _tool("krita_set_brush", "Select active Krita brush preset, brush size, and foreground color (#RRGGBB)", {
-        "preset_name": {"type": "string", "default": ""},
-        "brush_size": {"type": "number"},
-        "color_hex": {"type": "string"},
-    }),
-    _tool("krita_draw_stroke", "Draw a polyline stroke onto the active or named paint layer", {
-        "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
-        "color_hex": {"type": "string", "default": "#1C2026"},
-        "stroke_width": {"type": "number", "default": 4.0},
-        "layer_name": {"type": "string", "default": ""},
-    }, ["points"]),
-    _tool("krita_draw_shape", "Draw a rectangle, ellipse, or line on the active or named paint layer", {
-        "shape": {"type": "string", "enum": ["rect", "ellipse", "line"], "default": "rect"},
-        "x": {"type": "number"},
-        "y": {"type": "number"},
-        "width": {"type": "number"},
-        "height": {"type": "number"},
-        "color_hex": {"type": "string", "default": "#1C2026"},
-        "fill_hex": {"type": "string"},
-        "stroke_width": {"type": "number", "default": 4.0},
-        "layer_name": {"type": "string", "default": ""},
-    }, ["x", "y", "width", "height"]),
-    _tool("krita_select_region", "Create, invert, or clear a selection on the active document", {
+    _tool("krita_layer", "Layer & mask ops: list, add, add_fill, add_clone, delete, duplicate, reorder, set_active, set_properties, set_blending, add_mask, merge_down, flatten, clear, export_all", {
+        "action": {"type": "string", "enum": ["list", "add", "add_fill", "add_clone", "delete", "duplicate", "reorder", "set_active", "set_properties", "set_blending", "add_mask", "merge_down", "flatten", "clear", "export_all"]},
+        "params": {"type": "object", "default": {}},
+    }, ["action"]),
+    _tool("krita_import", "Import/edit vector & raster layers: svg, text, image, list_shapes, edit_shape", {
+        "kind": {"type": "string", "enum": ["svg", "text", "image", "list_shapes", "edit_shape"]},
+        "params": {"type": "object", "default": {}},
+    }, ["kind"]),
+    _tool("krita_draw", "Paint/draw ops: brush_stroke (real brush engine), stroke, shape, fill, gradient, pick_color", {
+        "action": {"type": "string", "enum": ["brush_stroke", "stroke", "shape", "fill", "gradient", "pick_color"]},
+        "params": {"type": "object", "default": {}},
+    }, ["action"]),
+    _tool("krita_brush", "Brushes, palettes & resources: list_brushes, set_brush, list_resources, get_palette, add_palette_color", {
+        "action": {"type": "string", "enum": ["list_brushes", "set_brush", "list_resources", "get_palette", "add_palette_color"]},
+        "params": {"type": "object", "default": {}},
+    }, ["action"]),
+    _tool("krita_selection", "Selection ops: rect, ellipse, clear, invert", {
         "mode": {"type": "string", "enum": ["rect", "ellipse", "clear", "invert"], "default": "rect"},
         "x": {"type": "integer", "default": 0},
         "y": {"type": "integer", "default": 0},
         "width": {"type": "integer", "default": 100},
         "height": {"type": "integer", "default": 100},
     }),
-    _tool("krita_resize_canvas", "Resize the active document canvas dimensions", {
-        "width": {"type": "integer"},
-        "height": {"type": "integer"},
-        "x_offset": {"type": "integer", "default": 0},
-        "y_offset": {"type": "integer", "default": 0},
-    }, ["width", "height"]),
-    _tool("krita_crop", "Crop the active document to a bounding box", {
-        "x": {"type": "integer"},
-        "y": {"type": "integer"},
-        "width": {"type": "integer"},
-        "height": {"type": "integer"},
-    }, ["x", "y", "width", "height"]),
-    _tool("krita_transform_layer", "Move, scale, or rotate a named or active layer", {
-        "name": {"type": "string", "default": ""},
-        "dx": {"type": "integer", "default": 0},
-        "dy": {"type": "integer", "default": 0},
-        "scale_x": {"type": "number", "default": 1.0},
-        "scale_y": {"type": "number", "default": 1.0},
-        "rotate_deg": {"type": "number", "default": 0.0},
-    }),
-    _tool("krita_apply_filter", "Apply a Krita filter (e.g. gaussian blur, sharpen, invert) to the active layer", {
-        "filter_name": {"type": "string"},
-        "config": {"type": "object", "default": {}},
-    }, ["filter_name"]),
-    _tool("krita_set_animation_settings", "Configure FPS, clip range, current frame, or enable animation on active layer", {
-        "fps": {"type": "integer"},
-        "start_frame": {"type": "integer"},
-        "end_frame": {"type": "integer"},
-        "current_frame": {"type": "integer"},
-        "add_keyframe": {"type": "boolean", "default": False},
-    }),
-    _tool("krita_export_animation", "Export animation frames from the active animated Krita document", {
-        "out_dir": {"type": "string"},
-        "start_frame": {"type": "integer", "default": 0},
-        "end_frame": {"type": "integer"},
-    }, ["out_dir"]),
+    _tool("krita_transform", "Canvas, view & layer geometry: resize_canvas, crop, transform_layer, set_guides, set_color_space, set_view", {
+        "action": {"type": "string", "enum": ["resize_canvas", "crop", "transform_layer", "set_guides", "set_color_space", "set_view"]},
+        "params": {"type": "object", "default": {}},
+    }, ["action"]),
+    _tool("krita_filter", "Filter ops: list, info, apply (e.g. gaussian blur, sharpen, invert)", {
+        "action": {"type": "string", "enum": ["list", "info", "apply"]},
+        "params": {"type": "object", "default": {}},
+    }, ["action"]),
+    _tool("krita_animation", "Animation timeline ops: set_settings, toggle_onion_skin, duplicate_frame, export", {
+        "action": {"type": "string", "enum": ["set_settings", "toggle_onion_skin", "duplicate_frame", "export"]},
+        "params": {"type": "object", "default": {}},
+    }, ["action"]),
+    _tool("krita_action", "Krita menu actions & history: list, trigger, undo, redo", {
+        "action": {"type": "string", "enum": ["list", "trigger", "undo", "redo"]},
+        "params": {"type": "object", "default": {}},
+    }, ["action"]),
+    _tool("krita_batch", "Execute multiple bridge actions in a single MCP call to save turns and tokens", {
+        "steps": {"type": "array", "items": {"type": "object"}},
+    }, ["steps"]),
+]
+
+PROMPTS: list[dict[str, Any]] = [
+    {"name": "youtube_thumbnail", "description": "Create a 1280x720 YouTube thumbnail with safe-zone guides, background, and title text layer."},
+    {"name": "cartoon_sprite_sheet", "description": "Prepare layered cartoon character parts and export transparent PNG sprites via krita_layer(export_all)."},
 ]
 
 
@@ -346,66 +226,133 @@ def krita_live_command(
         return {"status": "offline", "error": str(e)}
 
 
-_LIVE_ACTIONS = {
-    "krita_list_documents": "list_documents",
-    "krita_get_document_info": "get_document_info",
-    "krita_new_document": "new_document",
-    "krita_open_document": "open_document",
-    "krita_save_document": "save_document",
-    "krita_export_active": "export_active",
-    "krita_list_layers": "list_layers",
-    "krita_add_layer": "add_layer",
-    "krita_delete_layer": "delete_layer",
-    "krita_duplicate_layer": "duplicate_layer",
-    "krita_set_layer_properties": "set_layer_properties",
-    "krita_set_blending_mode": "set_blending_mode",
-    "krita_add_mask": "add_mask",
-    "krita_merge_down": "merge_down",
-    "krita_flatten_image": "flatten_image",
-    "krita_add_svg_layer": "add_svg_layer",
-    "krita_import_image_layer": "import_image_layer",
-    "krita_fill_layer": "fill_layer",
-    "krita_pick_color": "pick_color",
-    "krita_list_brushes": "list_brushes",
-    "krita_list_resources": "list_resources",
-    "krita_list_filters": "list_filters",
-    "krita_list_actions": "list_actions",
-    "krita_trigger_action": "trigger_action",
-    "krita_set_brush": "set_brush",
-    "krita_draw_stroke": "draw_stroke",
-    "krita_draw_shape": "draw_shape",
-    "krita_select_region": "select_region",
-    "krita_resize_canvas": "resize_canvas",
-    "krita_crop": "crop",
-    "krita_transform_layer": "transform_layer",
-    "krita_apply_filter": "apply_filter",
-    "krita_set_animation_settings": "set_animation_settings",
-    "krita_export_animation": "export_animation",
+_GROUP_BRIDGE_MAP: dict[str, dict[str, str]] = {
+    "krita_layer": {
+        "list": "list_layers",
+        "add": "add_layer",
+        "add_fill": "add_fill_layer",
+        "add_clone": "add_clone_layer",
+        "delete": "delete_layer",
+        "duplicate": "duplicate_layer",
+        "reorder": "reorder_layer",
+        "set_active": "set_active_layer",
+        "set_properties": "set_layer_properties",
+        "set_blending": "set_blending_mode",
+        "add_mask": "add_mask",
+        "merge_down": "merge_down",
+        "flatten": "flatten_image",
+        "clear": "clear_layer",
+        "export_all": "export_all_layers",
+    },
+    "krita_import": {
+        "svg": "add_svg_layer",
+        "text": "add_text_layer",
+        "image": "import_image_layer",
+        "list_shapes": "list_vector_shapes",
+        "edit_shape": "edit_vector_shape",
+    },
+    "krita_draw": {
+        "brush_stroke": "brush_stroke",
+        "stroke": "draw_stroke",
+        "shape": "draw_shape",
+        "fill": "fill_layer",
+        "gradient": "draw_gradient",
+        "pick_color": "pick_color",
+    },
+    "krita_brush": {
+        "list_brushes": "list_brushes",
+        "set_brush": "set_brush",
+        "list_resources": "list_resources",
+        "get_palette": "get_palette_colors",
+        "add_palette_color": "add_palette_color",
+    },
+    "krita_transform": {
+        "resize_canvas": "resize_canvas",
+        "crop": "crop",
+        "transform_layer": "transform_layer",
+        "set_guides": "set_guides",
+        "set_color_space": "set_color_space",
+        "set_view": "set_view",
+    },
+    "krita_filter": {
+        "list": "list_filters",
+        "info": "get_filter_info",
+        "apply": "apply_filter",
+    },
+    "krita_animation": {
+        "set_settings": "set_animation_settings",
+        "toggle_onion_skin": "toggle_onion_skin",
+        "duplicate_frame": "duplicate_frame",
+        "export": "export_animation",
+    },
+    "krita_action": {
+        "list": "list_actions",
+        "trigger": "trigger_action",
+        "undo": "undo",
+        "redo": "redo",
+    },
 }
 
 
 def _dispatch_tool(tool_name: str, tool_args: dict[str, Any]) -> dict[str, Any]:
     if tool_name == "krita_status":
         return krita_status(bridge_url=str(tool_args.get("bridge_url", DEFAULT_BRIDGE_URL)))
-    if tool_name == "krita_create_kra":
-        return krita_create_kra(
-            out_path=str(tool_args["out_path"]),
-            width=int(tool_args.get("width", 1280)),
-            height=int(tool_args.get("height", 720)),
-            title=str(tool_args.get("title", "Krita Artwork")),
-            bg_hex=str(tool_args.get("bg_hex", "#FAF8F2")),
-        )
-    if tool_name == "krita_export":
-        return krita_export(kra_path=str(tool_args["kra_path"]), out_path=str(tool_args["out_path"]))
-    if tool_name == "krita_convert_batch":
-        return krita_convert_batch(
-            inputs=[str(x) for x in (tool_args.get("inputs") or [])],
-            out_dir=str(tool_args["out_dir"]),
-            ext=str(tool_args.get("ext", "png")),
-        )
-    if tool_name in _LIVE_ACTIONS:
-        bridge_url = str(tool_args.get("bridge_url", DEFAULT_BRIDGE_URL))
-        return krita_live_command(_LIVE_ACTIONS[tool_name], params=tool_args, bridge_url=bridge_url)
+
+    if tool_name == "krita_preview":
+        return krita_live_command("get_canvas_preview", {"max_width": int(tool_args.get("max_width", 512))})
+
+    if tool_name == "krita_selection":
+        return krita_live_command("select_region", tool_args)
+
+    if tool_name == "krita_batch":
+        steps = tool_args.get("steps") or []
+        return krita_live_command("batch", {"steps": steps})
+
+    if tool_name == "krita_file":
+        act = str(tool_args.get("action") or "")
+        p = tool_args.get("params") or {}
+        if act == "launch_gui":
+            krita_bin = shutil.which("krita")
+            if not krita_bin:
+                raise RuntimeError("krita executable not found in PATH")
+            env = os.environ.copy()
+            if not env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY"):
+                env["QT_QPA_PLATFORM"] = "offscreen"
+            subprocess.Popen([krita_bin, "--nosplash"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+            return {"status": "launching", "krita_path": krita_bin}
+        if act == "create_kra":
+            return krita_create_kra(
+                out_path=str(p["out_path"]),
+                width=int(p.get("width", 1280)),
+                height=int(p.get("height", 720)),
+                title=str(p.get("title", "Krita Artwork")),
+                bg_hex=str(p.get("bg_hex", "#FAF8F2")),
+            )
+        if act == "export":
+            return krita_export(kra_path=str(p["kra_path"]), out_path=str(p["out_path"]))
+        if act == "convert_batch":
+            return krita_convert_batch([str(x) for x in (p.get("inputs") or [])], str(p["out_dir"]), str(p.get("ext", "png")))
+        file_live = {
+            "list_documents": "list_documents",
+            "get_info": "get_document_info",
+            "new": "new_document",
+            "open": "open_document",
+            "save": "save_document",
+            "close": "close_document",
+            "set_active": "set_active_document",
+            "export_active": "export_active",
+        }
+        if act in file_live:
+            return krita_live_command(file_live[act], p)
+        raise ValueError(f"Unknown krita_file action: {act}")
+
+    if tool_name in _GROUP_BRIDGE_MAP:
+        key = str(tool_args.get("kind" if tool_name == "krita_import" else "action") or "")
+        sub_map = _GROUP_BRIDGE_MAP[tool_name]
+        if key not in sub_map:
+            raise ValueError(f"Unknown {tool_name} operation: {key}")
+        return krita_live_command(sub_map[key], tool_args.get("params") or {})
+
     raise ValueError(f"Unknown tool: {tool_name}")
 
 
@@ -419,14 +366,16 @@ def handle_rpc_request(req: dict[str, Any]) -> Optional[dict[str, Any]]:
             "id": req.get("id"),
             "result": {
                 "protocolVersion": "2024-11-05",
-                "capabilities": {"tools": {}},
-                "serverInfo": {"name": "krita-mcp", "version": "0.3.0"},
+                "capabilities": {"tools": {}, "prompts": {}},
+                "serverInfo": {"name": "krita-mcp", "version": "0.4.0"},
             },
         }
     if method == "notifications/initialized":
         return None
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": req.get("id"), "result": {"tools": TOOLS}}
+    if method == "prompts/list":
+        return {"jsonrpc": "2.0", "id": req.get("id"), "result": {"prompts": PROMPTS}}
     if method == "tools/call":
         tool_name = str(params.get("name") or "")
         tool_args = params.get("arguments") or {}
