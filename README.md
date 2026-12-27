@@ -98,3 +98,9 @@ Then restart Krita if it is already open.
 
 ## License
 MIT — see [LICENSE](LICENSE).
+
+---
+
+*Independent community MCP server; not affiliated with KDE or the Krita Foundation.*
+
+<!-- mcp-name: io.github.YashkumarNavadiya/krita-mcp -->
