@@ -38,67 +38,335 @@ def _validate_bridge_url(bridge_url: str) -> str:
     return url
 
 
-def _tool(name: str, description: str, properties: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
-    schema: dict[str, Any] = {"type": "object", "properties": properties}
-    if required:
-        schema["required"] = required
-    return {"name": name, "description": description, "inputSchema": schema}
-
-
-# Token-efficient grouped MCP tools (13 compact schemas covering all 50+ Krita capabilities)
 TOOLS: list[dict[str, Any]] = [
-    _tool("krita_status", "Check Krita CLI, version, and live bridge health", {
-        "bridge_url": {"type": "string", "default": DEFAULT_BRIDGE_URL},
-    }),
-    _tool("krita_file", "Document & headless file ops: create_kra, export, convert_batch, launch_gui, list_documents, get_info, new, open, save, close, set_active, export_active", {
-        "action": {"type": "string", "enum": ["create_kra", "export", "convert_batch", "launch_gui", "list_documents", "get_info", "new", "open", "save", "close", "set_active", "export_active"]},
-        "params": {"type": "object", "default": {}},
-    }, ["action"]),
-    _tool("krita_preview", "Get a compact base64 PNG canvas preview for visual inspection", {
-        "max_width": {"type": "integer", "default": 512},
-    }),
-    _tool("krita_layer", "Layer & mask ops: list, add, add_fill, add_clone, delete, duplicate, reorder, set_active, set_properties, set_blending, add_mask, merge_down, flatten, clear, export_all", {
-        "action": {"type": "string", "enum": ["list", "add", "add_fill", "add_clone", "delete", "duplicate", "reorder", "set_active", "set_properties", "set_blending", "add_mask", "merge_down", "flatten", "clear", "export_all"]},
-        "params": {"type": "object", "default": {}},
-    }, ["action"]),
-    _tool("krita_import", "Import/edit vector & raster layers: svg, text, image, list_shapes, edit_shape", {
-        "kind": {"type": "string", "enum": ["svg", "text", "image", "list_shapes", "edit_shape"]},
-        "params": {"type": "object", "default": {}},
-    }, ["kind"]),
-    _tool("krita_draw", "Paint/draw ops: brush_stroke (real brush engine), stroke, shape, fill, gradient, pick_color", {
-        "action": {"type": "string", "enum": ["brush_stroke", "stroke", "shape", "fill", "gradient", "pick_color"]},
-        "params": {"type": "object", "default": {}},
-    }, ["action"]),
-    _tool("krita_brush", "Brushes, palettes & resources: list_brushes, set_brush, list_resources, get_palette, add_palette_color", {
-        "action": {"type": "string", "enum": ["list_brushes", "set_brush", "list_resources", "get_palette", "add_palette_color"]},
-        "params": {"type": "object", "default": {}},
-    }, ["action"]),
-    _tool("krita_selection", "Selection ops: rect, ellipse, clear, invert", {
-        "mode": {"type": "string", "enum": ["rect", "ellipse", "clear", "invert"], "default": "rect"},
-        "x": {"type": "integer", "default": 0},
-        "y": {"type": "integer", "default": 0},
-        "width": {"type": "integer", "default": 100},
-        "height": {"type": "integer", "default": 100},
-    }),
-    _tool("krita_transform", "Canvas, view & layer geometry: resize_canvas, crop, transform_layer, set_guides, set_color_space, set_view", {
-        "action": {"type": "string", "enum": ["resize_canvas", "crop", "transform_layer", "set_guides", "set_color_space", "set_view"]},
-        "params": {"type": "object", "default": {}},
-    }, ["action"]),
-    _tool("krita_filter", "Filter ops: list, info, apply (e.g. gaussian blur, sharpen, invert)", {
-        "action": {"type": "string", "enum": ["list", "info", "apply"]},
-        "params": {"type": "object", "default": {}},
-    }, ["action"]),
-    _tool("krita_animation", "Animation timeline ops: set_settings, toggle_onion_skin, duplicate_frame, export", {
-        "action": {"type": "string", "enum": ["set_settings", "toggle_onion_skin", "duplicate_frame", "export"]},
-        "params": {"type": "object", "default": {}},
-    }, ["action"]),
-    _tool("krita_action", "Krita menu actions & history: list, trigger, undo, redo", {
-        "action": {"type": "string", "enum": ["list", "trigger", "undo", "redo"]},
-        "params": {"type": "object", "default": {}},
-    }, ["action"]),
-    _tool("krita_batch", "Execute multiple bridge actions in a single MCP call to save turns and tokens", {
-        "steps": {"type": "array", "items": {"type": "object"}},
-    }, ["steps"]),
+    {
+        "name": "krita_status",
+        "description": "Check Krita CLI, version, and live bridge health",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "bridge_url": {
+                    "type": "string",
+                    "default": "http://127.0.0.1:5731"
+                }
+            }
+        }
+    },
+    {
+        "name": "krita_file",
+        "description": "Document & headless file ops: create_kra, export, convert_batch, launch_gui, list_documents, get_info, new, open, save, close, set_active, export_active",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "create_kra",
+                        "export",
+                        "convert_batch",
+                        "launch_gui",
+                        "list_documents",
+                        "get_info",
+                        "new",
+                        "open",
+                        "save",
+                        "close",
+                        "set_active",
+                        "export_active"
+                    ]
+                },
+                "params": {
+                    "type": "object",
+                    "default": {}
+                }
+            },
+            "required": [
+                "action"
+            ]
+        }
+    },
+    {
+        "name": "krita_preview",
+        "description": "Get a compact base64 PNG canvas preview for visual inspection",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "max_width": {
+                    "type": "integer",
+                    "default": 512
+                }
+            }
+        }
+    },
+    {
+        "name": "krita_layer",
+        "description": "Layer & mask ops: list, add, add_fill, add_clone, delete, duplicate, reorder, set_active, set_properties, set_blending, add_mask, merge_down, flatten, clear, export_all",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "list",
+                        "add",
+                        "add_fill",
+                        "add_clone",
+                        "delete",
+                        "duplicate",
+                        "reorder",
+                        "set_active",
+                        "set_properties",
+                        "set_blending",
+                        "add_mask",
+                        "merge_down",
+                        "flatten",
+                        "clear",
+                        "export_all"
+                    ]
+                },
+                "params": {
+                    "type": "object",
+                    "default": {}
+                }
+            },
+            "required": [
+                "action"
+            ]
+        }
+    },
+    {
+        "name": "krita_import",
+        "description": "Import/edit vector & raster layers: svg, text, image, list_shapes, edit_shape",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "svg",
+                        "text",
+                        "image",
+                        "list_shapes",
+                        "edit_shape"
+                    ]
+                },
+                "params": {
+                    "type": "object",
+                    "default": {}
+                }
+            },
+            "required": [
+                "kind"
+            ]
+        }
+    },
+    {
+        "name": "krita_draw",
+        "description": "Paint/draw ops: brush_stroke (real brush engine), stroke, shape, fill, gradient, pick_color",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "brush_stroke",
+                        "stroke",
+                        "shape",
+                        "fill",
+                        "gradient",
+                        "pick_color"
+                    ]
+                },
+                "params": {
+                    "type": "object",
+                    "default": {}
+                }
+            },
+            "required": [
+                "action"
+            ]
+        }
+    },
+    {
+        "name": "krita_brush",
+        "description": "Brushes, palettes & resources: list_brushes, set_brush, list_resources, get_palette, add_palette_color",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "list_brushes",
+                        "set_brush",
+                        "list_resources",
+                        "get_palette",
+                        "add_palette_color"
+                    ]
+                },
+                "params": {
+                    "type": "object",
+                    "default": {}
+                }
+            },
+            "required": [
+                "action"
+            ]
+        }
+    },
+    {
+        "name": "krita_selection",
+        "description": "Selection ops: rect, ellipse, clear, invert",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "enum": [
+                        "rect",
+                        "ellipse",
+                        "clear",
+                        "invert"
+                    ],
+                    "default": "rect"
+                },
+                "x": {
+                    "type": "integer",
+                    "default": 0
+                },
+                "y": {
+                    "type": "integer",
+                    "default": 0
+                },
+                "width": {
+                    "type": "integer",
+                    "default": 100
+                },
+                "height": {
+                    "type": "integer",
+                    "default": 100
+                }
+            }
+        }
+    },
+    {
+        "name": "krita_transform",
+        "description": "Canvas, view & layer geometry: resize_canvas, crop, transform_layer, set_guides, set_color_space, set_view",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "resize_canvas",
+                        "crop",
+                        "transform_layer",
+                        "set_guides",
+                        "set_color_space",
+                        "set_view"
+                    ]
+                },
+                "params": {
+                    "type": "object",
+                    "default": {}
+                }
+            },
+            "required": [
+                "action"
+            ]
+        }
+    },
+    {
+        "name": "krita_filter",
+        "description": "Filter ops: list, info, apply (e.g. gaussian blur, sharpen, invert)",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "list",
+                        "info",
+                        "apply"
+                    ]
+                },
+                "params": {
+                    "type": "object",
+                    "default": {}
+                }
+            },
+            "required": [
+                "action"
+            ]
+        }
+    },
+    {
+        "name": "krita_animation",
+        "description": "Animation timeline ops: set_settings, toggle_onion_skin, duplicate_frame, export",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "set_settings",
+                        "toggle_onion_skin",
+                        "duplicate_frame",
+                        "export"
+                    ]
+                },
+                "params": {
+                    "type": "object",
+                    "default": {}
+                }
+            },
+            "required": [
+                "action"
+            ]
+        }
+    },
+    {
+        "name": "krita_action",
+        "description": "Krita menu actions & history: list, trigger, undo, redo",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "list",
+                        "trigger",
+                        "undo",
+                        "redo"
+                    ]
+                },
+                "params": {
+                    "type": "object",
+                    "default": {}
+                }
+            },
+            "required": [
+                "action"
+            ]
+        }
+    },
+    {
+        "name": "krita_batch",
+        "description": "Execute multiple bridge actions in a single MCP call to save turns and tokens",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "steps": {
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    }
+                }
+            },
+            "required": [
+                "steps"
+            ]
+        }
+    }
 ]
 
 PROMPTS: list[dict[str, Any]] = [
