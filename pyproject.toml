@@ -18,5 +18,10 @@ dependencies = [
 krita-studio-mcp = "krita_mcp.server:main"
 krita-mcp = "krita_mcp.server:main"
 
+[project.urls]
+Homepage = "https://mcprush.com/yashkumarnavadiya/krita-mcp"
+Repository = "https://github.com/YashkumarNavadiya/krita-mcp"
+Issues = "https://github.com/YashkumarNavadiya/krita-mcp/issues"
+
 [tool.setuptools.packages.find]
 where = ["src"]

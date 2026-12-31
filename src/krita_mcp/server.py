@@ -642,6 +642,8 @@ def handle_rpc_request(req: dict[str, Any]) -> Optional[dict[str, Any]]:
     method = req.get("method")
     params = req.get("params", {}) or {}
 
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {}}
     if method == "initialize":
         return {
             "jsonrpc": "2.0",
