@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import json
 import logging
 import os
@@ -9,7 +10,10 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
+
+from krita_mcp.http_transport import serve_http
+from typing import Optional
 from xml.sax.saxutils import escape as _xml_escape
 
 import requests
@@ -745,6 +749,14 @@ def install_plugin(pykrita_dir: Path | None = None, kritarc_path: Path | None = 
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(add_help=True)
+    parser.add_argument("--http", action="store_true", help="Run Streamable HTTP transport instead of stdio")
+    parser.add_argument("--host", default=os.environ.get("MCP_HTTP_HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("MCP_HTTP_PORT", "8000")))
+    args, _ = parser.parse_known_args()
+    if args.http or os.environ.get("MCP_TRANSPORT", "").strip().lower() == "http":
+        serve_http(server_name="krita-mcp", tools_count=len(TOOLS), rpc_handler=handle_rpc_request, host=args.host, port=args.port)
+        return
     if "--install-plugin" in sys.argv[1:]:
         print(json.dumps(install_plugin(), indent=2))
         return
